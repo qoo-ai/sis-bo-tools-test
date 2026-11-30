@@ -22,7 +22,7 @@
   var STG = /mercart-stg/.test(L.hostname);
   var PROD = !!(C.prod && (C.prod.hosts || []).indexOf(L.hostname) >= 0);
   if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
-    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
+    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
   function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
   var CDN = window.SIS_CDN || '';
   var SIS = window.SIS = { loaded: true, version: C.version, ref: (window.SIS_REF || '').slice(0, 7), events: [], active: {}, show: null };
@@ -76,7 +76,8 @@
   var STK = null;
   function stockMap() { return STK ? Promise.resolve(STK) : autoData().then(function (d) {
     var at = d && d.stockAt ? new Date(String(d.stockAt).slice(0, 16).replace(' ', 'T') + ':00+09:00') : null;
-    var fresh = at && !isNaN(at) && now() - at < ((C.stockMaxAgeHours || 36) * 3600e3); // 在庫数が古いとき（設定の時間を過ぎたら）は数字を出さず、在庫記号△の「在庫残りわずか」だけにする
+    var maxH = d && d.soldOk === false ? (C.stockNoSoldMaxHours || 3) : (C.stockMaxAgeHours || 36); // 売れた数が取れないときは、書き出しから短い時間だけ使う
+    var fresh = at && !isNaN(at) && now() - at < maxH * 3600e3; // 在庫数が古いときは出さない（両群とも）
     STK = fresh && d.stock ? d.stock : {}; if (!fresh && d && d.stock) SIS.active.stock = '在庫数が古いため数字は出さない'; return STK; }); }
   function stockCount(code) {
     var dm = Q.get('sis_stock'); // 画面確認用：sis_stock=2（すべて残り2点）／sis_stock=1-80311-2630-02:3
@@ -951,14 +952,26 @@
   /* 7c. 注文完了：この端末で買ったことを覚える／この訪問で触った施策を「購入」として送る */
   FX.orderDone = function () {
     if (PAGE !== 'order' || !/ご注文ありがとうございま|ご注文が完了|ご注文を受け付け/.test(D.body.textContent)) return;
-    if (ss('orderDone')) return; ss('orderDone', 1);
+    var om = D.body.textContent.match(/ご?注文番号[\s:：]*([0-9A-Za-z-]{4,})/);
+    var done = ss('orderDone'); if (done && done === (om ? om[1] : 1)) return; ss('orderDone', om ? om[1] : 1); // 同じ注文の再読み込みでは送らない（同じ訪問の2件目の注文は送る）
     ls('bought', Date.now()); ['kujiWin', 'spinWin'].forEach(function (k) { var w = ls(k); if (w) { w.used = true; ls(k, w); } });
     var touched = ss('touched') || [];
-    var om = D.body.textContent.match(/ご?注文番号[\s:：]*([0-9A-Za-z-]{4,})/);
     var groups = Object.keys(C.abFeatures || {}).filter(function (g) { return g.charAt(0) !== '_' && g !== 'all'; });
     track('session', 'purchase', { sis_label: touched.join(',') || 'none', sis_order: om ? om[1] : '', sis_ab: groups.map(function (g) { return g + ':' + abVariant(g); }).join(','), sis_unit: MID ? 'm' : 'd' }); // 管理画面の注文と突き合わせるため、注文番号と全テストの振り分けを送る
+    sendSold(om ? om[1] : '');
     SIS.active.orderDone = 'on';
   };
+  function sendSold(order) { // 注文で売れた商品コードと数量をGASへ（在庫わずかバッジの在庫数から引く）。メルカート標準のGA4購入イベントから読む
+    if (!C.soldUrl) return;
+    var it = null, tid = '';
+    (window.dataLayer || []).forEach(function (x) { var a = x && (x[0] === 'event' ? x : null); if (a && a[1] === 'purchase' && a[2]) { it = a[2].items; tid = a[2].transaction_id || ''; } if (x && x.event === 'purchase' && x.ecommerce) { it = x.ecommerce.items; tid = x.ecommerce.transaction_id || ''; } });
+    var items = (it || []).map(function (i) { return [String(i.item_id || ''), +i.quantity || 1]; }).filter(function (x) { return x[0]; });
+    order = String(tid || order || ''); if (!items.length || !order) { SIS.active.sold = '購入データなし'; return; }
+    var body = JSON.stringify({ env: C.soldEnv || 'prod', order: order, items: items });
+    if (GA_DRY) { (SIS.ga = SIS.ga || []).push(['sold', C.soldUrl, body]); return; }
+    try { fetch(C.soldUrl, { method: 'POST', body: body, mode: 'no-cors', keepalive: true }); } catch (e) {}
+    ss('stk', null); SIS.active.sold = items.length + '件';
+  }
 
   /* 7d. はじめての方ルーレット：1回だけ。当たったクーポンはご注文手続きで自動入力
      ・対象A（会員）：ログイン中で、マイページ「購入履歴」が0件（キャンセルを除く）
@@ -1408,8 +1421,25 @@
   /* 12b. 人気の実数（旅行サイト型：見られた回数・カートに入った回数・売れた点数。GA4の実数だけ）
      数字は貴社サイト側のファイル（BO＞JavaScript管理の sis_data.js）に置き、SISの配信には貴社のデータを置かない */
   var dataP = null, autoP = null;
+  /* 在庫数＝「BOから書き出した在庫数（sis_stock.js・セッション維持ON中に1時間ごと）」−「その後に注文で売れた数（GASに記録）」
+     売れた数は注文完了ページから送る（orderDone）。5分ごとに取り直す */
+  function liveStock() {
+    var c = ss('stk'); if (c && Date.now() - c.t < 300e3) return Promise.resolve(c.d);
+    function js(u) { return fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }); }
+    return js(C.stockUrl).then(function (b) {
+      var d = { stock: {}, stockAt: b.at, soldOk: false };
+      Object.keys(b.stock || {}).forEach(function (k) { d.stock[k] = b.stock[k]; });
+      if (!C.soldUrl) return d;
+      return fetch(C.soldUrl + '?env=' + (C.soldEnv || 'prod') + '&since=' + encodeURIComponent(b.at)).then(function (r) { return r.json(); }).then(function (x) {
+        if (!x || !x.ok) return d;
+        Object.keys(x.sold || {}).forEach(function (k) { if (d.stock[k] != null) d.stock[k] = Math.max(0, d.stock[k] - x.sold[k]); });
+        d.soldOk = true; return d;
+      }).catch(function () { return d; });
+    }).then(function (d) { ss('stk', { t: Date.now(), d: d }); return d; }).catch(function () { return null; });
+  }
   function autoData() { // 在庫数だけ使うとき：sis_auto.js を1訪問で1回（1時間まで）だけ読む
     if (autoP) return autoP;
+    if (C.stockUrl) return (autoP = liveStock());
     var c = ss('auto'); if (c && Date.now() - c.t < 3600e3) return (autoP = Promise.resolve(c.d));
     if (C.dataUrl !== null && !PROD) return (autoP = siteData());
     return (autoP = fetch(C.autoDataUrl || '/js/usr/sis_auto.js').then(function (r) { if (!r.ok) throw 0; return r.text(); })

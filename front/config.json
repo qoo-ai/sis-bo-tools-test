@@ -1,7 +1,7 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.4.1",
+  "version": "1.5.0",
   "lowStockMax": 3,
   "_lowStockMax": "在庫わずかバッジは在庫1〜この数の色・サイズだけに「在庫残り◯点」を出す。在庫0・4点以上・在庫数が古いときは出さない（2026-11-25）",
   "prod": {
@@ -35,9 +35,12 @@
       ]
     },
     "ab": {},
-    "stockMaxAgeHours": 3,
+    "stockMaxAgeHours": 72,
     "dataUrl": null,
-    "_stock": "在庫数はBOのKPI取得ツールが1時間ごとに /js/usr/sis_auto.js へ書き出す。3時間より古ければ両群とも出さない。商品ページは表示中の在庫記号が×なら出さない（本番の△は在庫1点だけで出るため、△・○では判定しない。2026-12-01実測）"
+    "stockUrl": "/js/usr/sis_stock.js",
+    "soldUrl": "https://script.google.com/macros/s/AKfycbwU48lEg_d8WAnrl9xHaBBlnfMRAJ4X5Z6GndUc3dANXzVOPfG60lwLrmONz568gJemFA/exec",
+    "soldEnv": "prod",
+    "stockNoSoldMaxHours": 3
   },
   "shop": {
     "freeShipping": 5000,
@@ -536,5 +539,11 @@
       "ranking",
       "bestBadge"
     ]
-  }
+  },
+  "stockUrl": "/js/usr/sis_stock.js",
+  "soldUrl": "https://script.google.com/macros/s/AKfycbwU48lEg_d8WAnrl9xHaBBlnfMRAJ4X5Z6GndUc3dANXzVOPfG60lwLrmONz568gJemFA/exec",
+  "soldEnv": "stg",
+  "stockMaxAgeHours": 72,
+  "stockNoSoldMaxHours": 3,
+  "_stock": "在庫数＝sis_stock.js（BOのセッション維持ON中に1時間ごと書き出し）−その後に注文で売れた数（注文完了ページ→GAS）。72時間より古い、または売れた数が取れず3時間より古いときは両群とも出さない（2026-12-01）"
 }
