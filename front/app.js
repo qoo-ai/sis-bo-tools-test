@@ -16,6 +16,14 @@
   if (window.SIS && window.SIS.loaded) return;
   var C = window.SIS_CFG || {}, F = C.features || {}, SHOP = C.shop || {};
   var D = document, L = location, Q = new URLSearchParams(L.search);
+  /* 本番（貴社の公開サイト）は config.prod の施策だけを動かす。関係者（?sis=p を開いた端末）でも同じ。
+     関係者の操作と検証環境は GA4 に送らない（検証環境も本番と同じ GA4 に入っているため） */
+  var STAFF = (function () { try { return localStorage.getItem('sis_p') === '1'; } catch (e) { return false; } })();
+  var STG = /mercart-stg/.test(L.hostname);
+  var PROD = !!(C.prod && (C.prod.hosts || []).indexOf(L.hostname) >= 0);
+  if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
+    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
+  function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
   var CDN = window.SIS_CDN || '';
   var SIS = window.SIS = { loaded: true, version: C.version, ref: (window.SIS_REF || '').slice(0, 7), events: [], active: {}, show: null };
 
@@ -66,7 +74,7 @@
   /* 在庫の言い方：在庫10点以下は「在庫残りわずか」、3点以下は「在庫残り3点・2点・1点」。
      在庫数はBOの在庫検索から貴社stgの sis_data.js に置いたもの（stock）。画面の在庫記号×（在庫なし）のほうを優先する */
   var STK = null;
-  function stockMap() { return STK ? Promise.resolve(STK) : siteData().then(function (d) {
+  function stockMap() { return STK ? Promise.resolve(STK) : autoData().then(function (d) {
     var at = d && d.stockAt ? new Date(String(d.stockAt).slice(0, 16).replace(' ', 'T') + ':00+09:00') : null;
     var fresh = at && !isNaN(at) && now() - at < ((C.stockMaxAgeHours || 36) * 3600e3); // 在庫数が古いとき（設定の時間を過ぎたら）は数字を出さず、在庫記号△の「在庫残りわずか」だけにする
     STK = fresh && d.stock ? d.stock : {}; if (!fresh && d && d.stock) SIS.active.stock = '在庫数が古いため数字は出さない'; return STK; }); }
@@ -75,11 +83,9 @@
     if (dm) { var p = dm.split(':'); if (p.length === 1) return +p[0]; if (p[0] === code) return +p[1]; }
     return STK && code && STK[code] != null ? STK[code] : null;
   }
-  function stockText(code, low) {
-    var n = stockCount(code);
-    if (n != null && n >= 1 && n <= 3) return '在庫残り' + n + '点';
-    if (n != null && n >= 1 && n <= 10 || low) return '在庫残りわずか';
-    return null;
+  function stockText(code) { // 在庫1〜lowStockMax点の色・サイズだけ「在庫残り◯点」。在庫0・それより多い・在庫数が古いときは出さない（2026-11-25）
+    var n = stockCount(code), mx = C.lowStockMax || 3;
+    return n != null && n >= 1 && n <= mx ? '在庫残り' + n + '点' : null;
   }
   function stockRank(t) { return !t ? 9 : /在庫切れ|在庫なし|売り切れ/.test(t) ? 0 : /残り\d点/.test(t) ? 1 : /残りわずか/.test(t) ? 2 : 5; }
 
@@ -95,6 +101,13 @@
     var x = 2166136261; for (var i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); }
     x ^= x >>> 16; x = Math.imul(x, 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return x >>> 0;
   }
+  /* 会員で固定：ログイン中はメルカート標準のGA4タグに入っている会員ID（user_id）で振り分ける。
+     この端末で一度ログインした会員は、ログアウト中も同じ会員IDで振り分ける（同じ人が両方の群に入らないように） */
+  var MID = (function () { var m = [].slice.call(D.scripts).map(function (s) { return s.src ? '' : s.textContent; }).join('\n').match(/user_id\s*:\s*['"]([^'"]+)['"]/); return m ? m[1] : null; })();
+  if (MID) ls('mid', MID); else MID = ls('mid');
+  function upName(g, k) { return ('sis_' + k + '_' + g).toLowerCase().slice(0, 24); } // GA4のユーザープロパティ名（例 sis_ab_lowstock・sis_seen_lowstock）
+  function unitOf(t) { return t && t.unit === 'member' && MID ? 'm' : 'd'; }
+  function abKey(g, t) { return (unitOf(t) === 'm' ? MID : vid) + ':f:' + g + (t && t.seed != null ? ':' + t.seed : ''); } // 例 会員ID:f:lowStock:612（612＝事前に客層をそろえた番号）
   var abOverride = {}; (Q.get('sis_ab') || '').split(',').forEach(function (kv) { var i = kv.lastIndexOf(':'); if (i > 0) abOverride[kv.slice(0, i)] = kv.slice(i + 1); }); // 例 sis_ab=welcome:B,f:ranking:B
   function ab(test) {
     var t = (C.ab || {})[test]; if (!t || !F.ab) return 'A';
@@ -108,7 +121,7 @@
   function abGroup(k) { var g = C.abGroups || {}; for (var key in g) if (key.charAt(0) !== '_' && (g[key] || []).indexOf(k) >= 0) return key; return k; } // 01の在庫バッジ（商品ページ・一覧）のように、同じ施策の部品は同じ側にそろえる
   function abVariant(g, t) { // 振り分けだけを返す（記録しない）。注文完了の記録でも使う
     t = t || (C.abFeatures || {})[g] || {}; var v = abOverride['f:' + g], w = t.weights || [50, 50];
-    return v || (hash(vid + ':f:' + g) % 100 < w[0] ? 'A' : 'B');
+    return v || (hash(abKey(g, t)) % 100 < w[0] ? 'A' : 'B');
   }
   function featureOn(k) {
     var a = C.abFeatures || {}, g = abGroup(k), t = a[g] || a.all; if (/^(orderCoupon|orderDone|countdown)$/.test(k)) return true;
@@ -122,8 +135,17 @@
   function gate(k) { // 出す条件に当てはまった時点で呼ぶ。両方の側で1訪問1回だけ記録し、出さない側（B）なら true を返して表示をやめる
     var g = abGroup(k), v = (SIS.abf || {})[g], t = (C.abFeatures || {})[g];
     if (!v || !t || !t.gate) return false;
-    if (!ss('abSeen_' + g)) { ss('abSeen_' + g, 1); track(g, v === 'A' ? 'eligible' : 'holdout', { sis_variant: v }); }
+    if (!ss('abSeen_' + g)) { ss('abSeen_' + g, 1); var up = {}; up[upName(g, 'seen')] = '1'; ga('set', 'user_properties', up); track(g, v === 'A' ? 'eligible' : 'holdout', { sis_variant: v, sis_unit: unitOf(t) }); }
     return v === 'B';
+  }
+  /* GA4へ送る（メルカート標準の gtag。GTMの設定に頼らない）。関係者の端末・検証環境は送らない。
+     URLに sis_ga=dry を付けると、送らずに SIS.ga に「送るはずだった内容」をためる（検証環境での確認用） */
+  var GA_DRY = Q.get('sis_ga') === 'dry';
+  function ga(cmd, a, b) {
+    if (!fOn('ga4')) return;
+    if (GA_DRY) { (SIS.ga = SIS.ga || []).push([cmd, a, b]); return; }
+    if (!((!STAFF && !STG) || (C.ga4 || {}).sendInStaffMode)) return;
+    try { if (typeof window.gtag === 'function') window.gtag(cmd, a, b); else (window.dataLayer = window.dataLayer || []).push(b && b.event ? b : { event: a }); } catch (x) {}
   }
   function track(feature, action, extra) {
     var e = { event: (C.ga4 || {}).eventName || 'sis_event', sis_feature: feature, sis_action: action, sis_page: PAGE, sis_device: SP ? 'sp' : 'pc' };
@@ -132,8 +154,8 @@
     e.time = now().toTimeString().slice(0, 8);
     if (/click|add|copy|draw|go/.test(action) && feature !== 'session') { var tc = ss('touched') || []; if (tc.indexOf(feature) < 0) { tc.push(feature); ss('touched', tc); } } // 注文完了のときに「この訪問で触った施策」として送る
     SIS.events.push(e); renderDebug();
-    var staff = true; // 現在は関係者限定（?sis=p）でのみ読み込まれる
-    if (F.ga4 && (!staff || (C.ga4 || {}).sendInStaffMode)) { try { (window.dataLayer = window.dataLayer || []).push(e); } catch (x) {} }
+    var pr = {}; for (var pk in e) if (pk !== 'event' && pk !== 'time') pr[pk] = e[pk];
+    ga('event', e.event, pr);
   }
 
   /* ---------- 見た目（drug store's の紫・コーラルに合わせた部品） ---------- */
@@ -934,7 +956,7 @@
     var touched = ss('touched') || [];
     var om = D.body.textContent.match(/ご?注文番号[\s:：]*([0-9A-Za-z-]{4,})/);
     var groups = Object.keys(C.abFeatures || {}).filter(function (g) { return g.charAt(0) !== '_' && g !== 'all'; });
-    track('session', 'purchase', { sis_label: touched.join(',') || 'none', sis_order: om ? om[1] : '', sis_ab: groups.map(function (g) { return g + ':' + abVariant(g); }).join(',') }); // 管理画面の注文と突き合わせるため、注文番号と全テストの振り分けを送る
+    track('session', 'purchase', { sis_label: touched.join(',') || 'none', sis_order: om ? om[1] : '', sis_ab: groups.map(function (g) { return g + ':' + abVariant(g); }).join(','), sis_unit: MID ? 'm' : 'd' }); // 管理画面の注文と突き合わせるため、注文番号と全テストの振り分けを送る
     SIS.active.orderDone = 'on';
   };
 
@@ -1336,12 +1358,13 @@
     var code = codeOf(P);
     stockMap().then(function () {
       var t = s.textContent.trim(); if (/×|在庫なし|売り切れ/.test(t)) return;
-      var lbl = stockText(code, /△|残りわずか|僅少/.test(t)); if (!lbl) return; if (gate('lowStock')) return;
+      if (C.stockLiveHide && new RegExp(C.stockLiveHide).test(t)) return; // いま表示中の在庫記号でも確かめる（在庫数の書き出し後に入荷・売れた場合）
+      var lbl = stockText(code); if (!lbl) return; if (gate('lowStock')) return;
       var price = D.querySelector('.block-goods-price');
       if (price) price.insertBefore(h('<div class="sis-root"><span class="sis-badge">' + lbl + '</span></div>'), price.firstChild);
       var btn = D.querySelector('.block-add-cart');
       if (btn) btn.insertBefore(h('<div class="sis-root sis-hint sis-hr" style="margin:0 0 8px">' + ic('fire') + '<span>このカラー・サイズは<b>' + lbl + '</b>です</span></div>'), btn.firstChild);
-      SIS.active.lowStock = lbl; track('lowStock', 'impression', { sis_label: code });
+      SIS.active.lowStock = lbl; track('lowStock', 'impression', { sis_label: code, sis_unit: unitOf((C.abFeatures || {}).lowStock) });
     });
   };
 
@@ -1370,8 +1393,8 @@
     var n = 0, io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); mark(e.target); } }); }, { rootMargin: '200px' }) : null;
     function mark(img) {
       var a = img.closest('a'), code = a && codeOf(a.getAttribute('href')); if (!code) return;
-      stockMap().then(function () { return stockCount(code) ? ['○'] : Promise.all([quickStock(code)]); }).then(function (r) { // 在庫数が分かっている色・サイズは読みに行かずにすぐ出す
-        var s = r[0], lbl = s === '×' ? 'この色・サイズは在庫なし' : stockText(code, s === '△'); if (!lbl) return; if (gate('listStock')) return;
+      stockMap().then(function () { // 在庫数（毎日更新）だけで判定し、商品ページを裏で読みに行かない（本番のアクセス数を増やさない）
+        var s = '', lbl = stockText(code); if (!lbl) return; if (gate('listStock')) return;
         var wrap = img.parentNode; if (wrap.querySelector('.sis-stk')) return;
         if (getComputedStyle(wrap).position === 'static') wrap.style.position = 'relative';
         wrap.appendChild(h('<span class="sis-root sis-stk' + (s === '×' ? ' out' : '') + '">' + lbl + '</span>'));
@@ -1384,7 +1407,15 @@
 
   /* 12b. 人気の実数（旅行サイト型：見られた回数・カートに入った回数・売れた点数。GA4の実数だけ）
      数字は貴社サイト側のファイル（BO＞JavaScript管理の sis_data.js）に置き、SISの配信には貴社のデータを置かない */
-  var dataP = null;
+  var dataP = null, autoP = null;
+  function autoData() { // 在庫数だけ使うとき：sis_auto.js を1訪問で1回（1時間まで）だけ読む
+    if (autoP) return autoP;
+    var c = ss('auto'); if (c && Date.now() - c.t < 3600e3) return (autoP = Promise.resolve(c.d));
+    if (C.dataUrl !== null && !PROD) return (autoP = siteData());
+    return (autoP = fetch(C.autoDataUrl || '/js/usr/sis_auto.js').then(function (r) { if (!r.ok) throw 0; return r.text(); })
+      .then(function (t) { var a = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)), d = { stock: a.stock, stockAt: a.stockAt }; ss('auto', { t: Date.now(), d: d }); return d; })
+      .catch(function () { return null; }));
+  }
   function siteData() { // 貴社サイトの /js/usr/sis_data.js（手で置くデータ）に、sis_auto.js（KPI取得ツールが毎日置くランキング・在庫数）を重ねる
     function rd(u) { return fetch(u, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); }).catch(function () { return null; }); }
     return dataP || (dataP = Promise.all([rd(C.dataUrl || '/js/usr/sis_data.js'), rd(C.autoDataUrl || '/js/usr/sis_auto.js')]).then(function (x) {
@@ -1706,7 +1737,7 @@
   }
 
   /* ---------- 関係者チップ ---------- */
-  var NAMES = { welcomeSpin: 'はじめての方ルーレット（新規会員限定）', headerSplit: 'ヘッダーの分割（残り時間・コード）', orderCoupon: '購入手続きでくじのクーポンを自動入力', orderDone: '注文完了の記録', listStock: '一覧の在庫（残りわずか・在庫なし）', bestBadge: '商品ページの週間順位', offers: 'クーポン・まとめ割の表示', proof: '人気の実数（旅行サイト型）', proofList: '一覧の週間順位', interestTop: '気になる商品（トップ）', popup: 'ポップアップ枠', interestAlert: '気になる商品のお知らせ', eventOrder: 'イベント枠の並べ替え', exit: '離脱時ポップアップ', source: '流入元別の出し分け', coupon: '入店時クーポン', shipbar: '送料無料バー', countdown: '期限カウントダウン', kuji: 'くじ', rank: '会員ランク別UI', newRepeat: '新規／リピーター', catBanner: '閲覧カテゴリ別バナー', sizeMemo: 'サイズ記憶', modelSize: 'サイズの目安', lowStock: '在庫僅少バッジ', ranking: '売れ筋ランキング', extraOff: 'さらに◯%OFF', coord: 'コーデまとめ買い', cartReminder: 'カゴ落ち表示', crossSell: 'カート内クロスセル' };
+  var NAMES = { welcomeSpin: 'はじめての方ルーレット（新規会員限定）', headerSplit: 'ヘッダーの分割（残り時間・コード）', orderCoupon: '購入手続きでくじのクーポンを自動入力', orderDone: '注文完了の記録', listStock: '一覧の在庫（残り◯点）', bestBadge: '商品ページの週間順位', offers: 'クーポン・まとめ割の表示', proof: '人気の実数（旅行サイト型）', proofList: '一覧の週間順位', interestTop: '気になる商品（トップ）', popup: 'ポップアップ枠', interestAlert: '気になる商品のお知らせ', eventOrder: 'イベント枠の並べ替え', exit: '離脱時ポップアップ', source: '流入元別の出し分け', coupon: '入店時クーポン', shipbar: '送料無料バー', countdown: '期限カウントダウン', kuji: 'くじ', rank: '会員ランク別UI', newRepeat: '新規／リピーター', catBanner: '閲覧カテゴリ別バナー', sizeMemo: 'サイズ記憶', modelSize: 'サイズの目安', lowStock: '在庫僅少バッジ', ranking: '売れ筋ランキング', extraOff: 'さらに◯%OFF', coord: 'コーデまとめ買い', cartReminder: 'カゴ落ち表示', crossSell: 'カート内クロスセル' };
   function chip() {
     if (Q.get('sis_chip') === '0') return;
     var c = h('<button class="sis-root sis-chip">SIS施策 ON</button>'); var panel;
@@ -1727,11 +1758,11 @@
   /* ---------- 起動 ---------- */
   onReady(function () {
     style();
-    recordViewed();
-    trackInterest();
+    if (!PROD) { recordViewed(); trackInterest(); }
+    else { var up = {}; Object.keys(C.abFeatures || {}).forEach(function (g) { if (g.charAt(0) !== '_' && g !== 'all') { up[upName(g, 'ab')] = abVariant(g); up[upName(g, 'unit')] = unitOf(C.abFeatures[g]); } }); ga('set', 'user_properties', up); } // 訪問者全員に群を付ける（訪問者1人あたり売上を群ごとに出すため）
     var order = ['orderCoupon', 'orderDone', 'headerSplit', 'countdown', 'source', 'coupon', 'rank', 'shipbar', 'eventOrder', 'interestTop', 'newRepeat', 'catBanner', 'ranking', 'proofList', 'listStock', 'bestBadge', 'sizeMemo', 'modelSize', 'lowStock', 'proof', 'offers', 'extraOff', 'coord', 'crossSell', 'cartReminder', 'interestAlert', 'welcomeSpin', 'popup', 'kuji', 'exit'];
     var slot = C.topSlot || {};
-    if (PAGE === 'top' && slot.mode === 'one' && !Q.get('sis_only')) { // トップの「あなた向け枠」は優先順に1つだけ出す
+    if (!PROD && PAGE === 'top' && slot.mode === 'one' && !Q.get('sis_only')) { // トップの「あなた向け枠」は優先順に1つだけ出す
       var so = (slot.order || ['interestTop', 'newRepeat', 'catBanner']).filter(function (k) { return F[k] !== false && FX[k]; });
       var soOn = so.filter(function (k) { return featureOn(k); });
       order = order.filter(function (k) { return so.indexOf(k) < 0; });
@@ -1739,8 +1770,8 @@
     }
     var only = (Q.get('sis_only') || '').split(',').filter(Boolean);
     stockMap();
-    order.forEach(function (k) { if (F[k] === false || !FX[k] || only.length && only.indexOf(k) < 0 || !featureOn(k)) return; try { FX[k](false); } catch (e) { SIS.active[k] = 'エラー'; if (window.console) console.warn('[SIS]', k, e); } });
+    order.forEach(function (k) { if (!fOn(k) || !FX[k] || only.length && only.indexOf(k) < 0 || !featureOn(k)) return; try { FX[k](false); } catch (e) { SIS.active[k] = 'エラー'; if (window.console) console.warn('[SIS]', k, e); } });
     var sh = Q.get('sis_show'); if (sh) setTimeout(function () { SIS.show(sh); }, 600);
-    chip(); renderDebug();
+    if (!PROD || STAFF) { chip(); renderDebug(); }
   });
 })();

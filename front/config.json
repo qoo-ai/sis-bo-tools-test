@@ -1,7 +1,44 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.3.0",
+  "version": "1.4.1",
+  "lowStockMax": 3,
+  "_lowStockMax": "在庫わずかバッジは在庫1〜この数の色・サイズだけに「在庫残り◯点」を出す。在庫0・4点以上・在庫数が古いときは出さない（2026-11-25）",
+  "prod": {
+    "_readme": "貴社の公開サイト（本番）で動かすものだけ。ここに無い施策は本番では動かない。全停止は本番のuser.js・user_sb.jsのローダー1行を消す（2026-11-30）",
+    "hosts": [
+      "drugstores-shop.com",
+      "www.drugstores-shop.com"
+    ],
+    "features": [
+      "lowStock",
+      "listStock",
+      "orderDone",
+      "ab",
+      "ga4"
+    ],
+    "abFeatures": {
+      "lowStock": {
+        "weights": [
+          50,
+          50
+        ],
+        "gate": true,
+        "unit": "member",
+        "seed": 612
+      }
+    },
+    "abGroups": {
+      "lowStock": [
+        "lowStock",
+        "listStock"
+      ]
+    },
+    "ab": {},
+    "stockMaxAgeHours": 3,
+    "dataUrl": null,
+    "_stock": "在庫数はBOのKPI取得ツールが1時間ごとに /js/usr/sis_auto.js へ書き出す。3時間より古ければ両群とも出さない。商品ページは表示中の在庫記号が×なら出さない（本番の△は在庫1点だけで出るため、△・○では判定しない。2026-12-01実測）"
+  },
   "shop": {
     "freeShipping": 5000,
     "freeShippingSource": "ご利用ガイド「送料について」（商品代金5,000円税込以上で送料無料）",
@@ -450,7 +487,9 @@
         50,
         50
       ],
-      "gate": true
+      "gate": true,
+      "unit": "member",
+      "seed": 612
     },
     "ranking": {
       "weights": [

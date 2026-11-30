@@ -2,6 +2,7 @@
    user.js のローダー1行がこのファイルを読む。ここでは「どのコミットの施策を動かすか」だけを決める。
    ・GitHub に main の最新コミットを聞き、そのコミットの config.json と app.js を読む（コミット後すぐ反映）
    ・聞けないときは @main（jsDelivr のキャッシュで最大12時間遅れ）
+   ・本番はローダー1行の @<コミット> に固定。版を上げるときはローダー1行のコミットを書き換える
    ・config.json の enabled:false で全停止（契約終了時はこれだけで元の画面に戻る） */
 (function () {
   if (window.__sisBoot) return; window.__sisBoot = 1;
@@ -19,6 +20,8 @@
   }
   var m = location.search.match(/[?&]sis_ref=([0-9a-f]{40})/);
   if (m) return load(m[1]);
+  var me = (document.currentScript && document.currentScript.src || '').match(/@([0-9a-f]{40})\/front\/boot\.js/);
+  if (me) return load(me[1]); // 本番：ローダー1行に書いたコミットに固定（テスト用の変更が本番に勝手に出ない）
   var cached = ss('sis_ref'), at = +ss('sis_ref_at') || 0;
   if (cached && Date.now() - at < 120000) return load(cached);
   var ac = window.AbortController ? new AbortController() : null;
