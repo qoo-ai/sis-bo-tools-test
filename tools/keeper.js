@@ -4,9 +4,10 @@
  * 延長確認モーダルの「継続」ボタンを自動で押し続ける。OFFを押すかタブを閉じるまで有効。
  * ON中にもう一度メニューから選ぶ／右下の緑の表示を押す＝OFF。
  * 枠の中で開いたメニュー（sis.js）からの他ツールは、枠の中の画面に対して動く。
+ * ON中は1時間ごとに、全商品の在庫数を店舗画面用のファイル（/js/usr/sis_stock.js）へ書き出す（在庫わずかバッジ用・#SP-4）。
  */
 (() => {
-  const VERSION = '2.1.0';
+  const VERSION = '2.2.0';
   const BTN = '#login_expiration_extension_continue_button';
   const STOP = /\/(logout|default|login)\.aspx/i;
   const COOLDOWN_MS = 10000;
@@ -40,7 +41,8 @@
   document.body.appendChild(pill);
 
   let clicks = 0, lastClick = Date.now(), lastAt = '—', timer = null;
-  const render = () => { pill.textContent = `延長ON（OFFにするまで）｜延長${clicks}回・最後 ${lastAt}`; };
+  let snapAt = '';
+  const render = () => { pill.textContent = `延長ON（OFFにするまで）｜延長${clicks}回・最後 ${lastAt}` + (snapAt ? `｜在庫 ${snapAt}` : ''); };
 
   // 3) 枠の中（入れ子フレーム含む）から継続ボタンを探して押す
   const docs = (win, out = []) => {
@@ -105,7 +107,49 @@
     location.href = url; // 枠をやめて普通の画面に戻す
   };
 
-  window.__boKeeper = { off: () => off(), version: VERSION, frame, stats: () => ({ clicks, lastAt }) };
+  // 5) 在庫数を店舗画面へ書き出す（1時間に1回。何人・何タブでONでも、localStorageで1時間に1回にそろえる）
+  const BO = location.pathname.match(/^\/[a-z]+/)[0], SNAP_KEY = 'sisStockSnapAt', SNAP_EVERY = 3600e3;
+  const parseCSV = (t) => { const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < t.length; i++) { const c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n') { row.push(f.replace(/\r$/, '')); rows.push(row); row = []; f = ''; } else f += c; }
+    if (f || row.length) { row.push(f); rows.push(row); } return rows; };
+  const upload = (dir, name, text) => new Promise((ok, ng) => { // BOの［ファイル管理］を裏で開いて置く（KPI取得と同じ方法）
+    const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:800px';
+    fr.src = BO + '/file_explorer/file_explorer.aspx#/files/' + dir;
+    const end = (e) => { fr.remove(); e ? ng(e) : ok(); };
+    fr.onload = () => { const w = fr.contentWindow, d = fr.contentDocument; let n = 0;
+      const iv = setInterval(() => { const inp = d && d.querySelector('input#userFile');
+        if (!inp) { if (++n > 80) { clearInterval(iv); end(new Error('ファイル管理が開けない')); } return; }
+        clearInterval(iv); w.confirm = () => true;
+        const dt = new w.DataTransfer(); dt.items.add(new w.File([text], name, { type: 'application/javascript' }));
+        inp.files = dt.files; inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+        const bytes = String(new TextEncoder().encode(text).length); let m = 0;
+        const iv2 = setInterval(() => { const tx = d.body.innerText.replace(/\s+/g, ' '), i = tx.lastIndexOf(name + ' ');
+          if (i >= 0 && tx.slice(i, i + name.length + 40).indexOf(' ' + bytes) >= 0) { clearInterval(iv2); setTimeout(() => end(), 500); }
+          else if (++m > 40) { clearInterval(iv2); end(new Error('置けたか確認できない')); } }, 500); }, 250); };
+    document.body.appendChild(fr); });
+  const snap = async (force) => {
+    try {
+      const last = +localStorage.getItem(SNAP_KEY) || 0;
+      if (!force && Date.now() - last < SNAP_EVERY) return;
+      localStorage.setItem(SNAP_KEY, String(Date.now()));
+      const fd = new URLSearchParams([['view.goods', '1'], ['view.qty', '1'], ['mode', 'CSV'], ['max', '200000']]);
+      const r = await fetch(BO + '/goods/search.aspx', { method: 'POST', body: fd, credentials: 'include', cache: 'no-store' });
+      if (/html/.test(r.headers.get('content-type') || '')) throw new Error('商品検索のCSVが取れない');
+      const a = parseCSV(new TextDecoder('shift_jis').decode(await r.arrayBuffer())), h = a[0] || [], gi = h.indexOf('商品コード'), qi = h.indexOf('在庫数');
+      if (gi < 0 || qi < 0) throw new Error('商品コード・在庫数の列がない');
+      const stock = {}; a.slice(1).forEach((c) => { const q = parseInt(c[qi], 10); if (c[gi] && q >= 1) stock[c[gi].trim()] = q; });
+      const d = new Date(), p = (n) => ('0' + n).slice(-2), at = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+      await upload('js/usr/', 'sis_stock.js', '/* SIS 在庫わずかバッジ用の在庫数（セッション維持ON中に1時間ごと自動で作成。手で直さない） */window.SIS_STOCK=' + JSON.stringify({ at: at, stock: stock }) + ';');
+      snapAt = at.slice(11); render(); console.log('[BO Session Keeper] 在庫数を書き出しました', at, Object.keys(stock).length + '件');
+    } catch (e) { localStorage.setItem(SNAP_KEY, String(Date.now() - SNAP_EVERY + 600e3)); console.warn('[BO Session Keeper] 在庫数の書き出しに失敗（10分後に再試行）', e); }
+  };
+  setTimeout(() => snap(false), 5000);
+  setInterval(() => snap(false), 300000);
+
+  window.__boKeeper = { off: () => off(), snap: () => snap(true), version: VERSION, frame, stats: () => ({ clicks, lastAt }) };
   pill.addEventListener('click', () => off());
   timer = setInterval(() => { watch(); tick(); }, 2000);
   render();
