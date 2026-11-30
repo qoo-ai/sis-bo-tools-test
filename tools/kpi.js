@@ -15,7 +15,7 @@
   if (W.__sisKpi) { W.__sisKpi.show(); return; }
   var D = W.document, BO = location.pathname.match(/^\/[a-z]+/)[0];
   var G = 'https://qoo-ai.github.io', RELAY = G + '/sis-bo-tools-test/kpi.html#' + encodeURIComponent(location.origin);
-  var AUTO_KEY = 'sisKpiAuto', LAST_KEY = 'sisKpiLast', AT = '07:30';
+  var AUTO_KEY = 'sisKpiAuto', LAST_KEY = 'sisKpiLast', AT = '07:30', STORE_KEY = 'sisKpiStoreLast', STORE_EVERY = 60; // 店舗の在庫数は自動ONの間、60分ごとに更新（在庫わずかバッジ用）
   var st = { busy: false, relay: null, timer: null };
 
   /* ---------- 画面 ---------- */
@@ -25,7 +25,7 @@
     + '<div style="padding:12px 14px">'
     + '<button data-run style="width:100%;height:40px;border:0;border-radius:8px;background:#ee7832;color:#fff;font:inherit;font-weight:bold;cursor:pointer">今すぐ取得</button>'
     + '<button data-store style="width:100%;height:32px;margin-top:6px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054;font:inherit;font-size:13px;cursor:pointer">店舗データだけ更新</button>'
-    + '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" data-auto> 毎日 ' + AT + ' に自動で取得</label>'
+    + '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" data-auto> 毎日 ' + AT + ' に自動で取得（在庫数は1時間ごと）</label>'
     + '<div data-st style="margin-top:8px;font-size:12px;color:#475467"></div>'
     + '<div data-log style="margin-top:8px;max-height:180px;overflow:auto;font-size:12px;color:#344054;white-space:pre-wrap"></div></div>';
   D.body.appendChild(box);
@@ -331,18 +331,21 @@
       try { W.localStorage.setItem(LAST_KEY, s); } catch (e) {}
       log('完了：' + Object.keys(r.rows || {}).map(function (k) { return k + ' ' + r.rows[k]; }).join(' / '));
     } catch (e) { log('止まりました：' + e.message); }
-    try { await storeData(); } catch (e) { log('店舗データは止まりました：' + e.message); }
+    try { await storeData(); storeDone(); } catch (e) { log('店舗データは止まりました：' + e.message); }
     st.busy = false; $('data-run').disabled = false; status();
   }
 
+  function storeDone() { try { W.localStorage.setItem(STORE_KEY, String(Date.now())); } catch (e) {} }
+  async function storeOnly() { if (st.busy) return; st.busy = true; try { await storeData(); storeDone(); log('在庫数を更新'); } catch (e) { log('在庫数の更新が止まりました：' + e.message); } st.busy = false; status(); }
   function tick() {
     if (!$('data-auto').checked || st.busy) return;
-    var now = new Date(), hm = pad(now.getHours()) + ':' + pad(now.getMinutes()), last = '';
-    try { last = W.localStorage.getItem(LAST_KEY) || ''; } catch (e) {}
-    if (hm >= AT && last.slice(0, 10) !== ymd(now)) run(true);
+    var now = new Date(), hm = pad(now.getHours()) + ':' + pad(now.getMinutes()), last = '', sl = 0;
+    try { last = W.localStorage.getItem(LAST_KEY) || ''; sl = +W.localStorage.getItem(STORE_KEY) || 0; } catch (e) {}
+    if (hm >= AT && last.slice(0, 10) !== ymd(now)) return run(true);
+    if (Date.now() - sl >= STORE_EVERY * 60000) storeOnly();
   }
   $('data-run').onclick = function () { run(false); };
-  $('data-store').onclick = async function () { if (st.busy) return; st.busy = true; $('data-log').textContent = ''; try { await storeData(); log('完了'); } catch (e) { log('止まりました：' + e.message); } st.busy = false; };
+  $('data-store').onclick = async function () { if (st.busy) return; st.busy = true; $('data-log').textContent = ''; try { await storeData(); storeDone(); log('完了'); } catch (e) { log('止まりました：' + e.message); } st.busy = false; };
   $('data-auto').onchange = function () {
     try { W.localStorage.setItem(AUTO_KEY, this.checked ? '1' : ''); } catch (e) {}
     if (this.checked) openRelay();
