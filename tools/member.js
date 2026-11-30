@@ -5,11 +5,11 @@
  * 月末23:50のバックアップは不要：先月のVIPigは「先月1日に作った YYYY-MM会員ランクVIPIG グループ」から読む（ランクは1日7時にしか変わらない）。
  * 「宛先を開く」は会員一覧を最大件数30000で開く（そこから［メール送信］→テンプレート）。
  * 何度押しても二重にならない：今月のグループ・クーポンが既にあれば作らずに飛ばす。途中で止まっても、もう一度①で続きから。
- * ルールは member_tools.py（9/1・10/1の実取込と照合済み）と同じ。前提：会員検索の「表示項目の選択」に 会員ランク・生年月日。
+ * ルールは member_tools.py（9/1・10/1の実取込と照合済み）と同じ。会員検索の表示項目の設定は不要（足りない列はツールが検索時だけ足す）。
  */
 (function () {
   'use strict';
-  var VER = 'T35 v2.13 (2026-11-01)';
+  var VER = 'T35 v2.14 (2026-12-01)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
@@ -83,6 +83,9 @@
   }
   async function members(cond) {
     var fd = await live('customer/search.aspx', function (d) { return new FormData(d.forms[0]); });
+    // 表示項目はアカウントごとの設定。会員番号・会員ランク・生年月日が無いアカウントでも、この検索だけ足して読む（保存された設定は変えない）
+    var vmax = 0; fd.forEach(function (v, k) { if (/^view\./.test(k)) vmax = Math.max(vmax, parseInt(v, 10) || 0); });
+    ['view.customer', 'view.rank', 'view.birth'].forEach(function (k) { if (!fd.get(k)) fd.set(k, String(++vmax)); });
     fd.set('mode', 'CSV'); fd.set('max', '30000'); fd.set('cmdsearch', '1'); fd.set('searched', '1');
     Object.keys(cond || {}).forEach(function (k) { fd.set(k, cond[k]); });
     var t = '';
@@ -94,7 +97,7 @@
     if (!rows.length || (rows[0].indexOf('会員番号') < 0 && t.length < 500)) return [];
     var h = rows[0], iNo = h.indexOf('会員番号'), iR = h.indexOf('会員ランク'), iB = h.indexOf('生年月日');
     if (iNo < 0) throw new Error('会員検索のCSVが取れない（ログイン切れの可能性）');
-    if (iR < 0 || iB < 0) throw new Error('会員検索の「表示項目の選択」に「会員ランク」「生年月日」を入れてから、ツールを開き直してください');
+    if (iR < 0 || iB < 0) throw new Error('会員検索のCSVに「会員ランク」「生年月日」が出ない（増田に連絡）');
     return rows.slice(1).map(function (r) { return { no: (r[iNo] || '').trim(), rank: (r[iR] || '').trim(), birth: (r[iB] || '').trim() }; });
   }
   async function groupList(word) {
