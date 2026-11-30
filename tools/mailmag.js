@@ -16,7 +16,26 @@ function ask(){var p=el('div','margin:40px auto;width:560px;max-width:92vw;font:
  p.appendChild(el('b',null,'メルマガ依頼シートの「BO入力データ」セルをコピーしてから、ここに貼り付け'));
  var ta=el('textarea','display:block;width:100%;height:160px;margin:10px 0;font:12px monospace');var go=el('button','padding:8px 18px','流し込む');
  p.appendChild(ta);p.appendChild(go);box.appendChild(p);ta.focus();
- go.onclick=function(){try{var d=parse(ta.value);p.remove();run(d);}catch(e){say2('⛔ 失敗[v2.3]：'+e.message,'この後の流れ：画面の赤字を直して手で続ける、または［閉じる］→ もう一度ブックマークを押す。送信・登録はされていません','ng');}};}
+ go.onclick=function(){var d;try{d=parse(ta.value);}catch(e){say2('⛔ 失敗[v2.4]：'+e.message,'この後の流れ：［閉じる］→ もう一度ブックマークを押す。送信・登録はされていません','ng');return;}p.remove();names(d).then(run,function(e){say2('⛔ 失敗[v2.4]：'+e.message,'この後の流れ：画面の赤字を直して手で続ける、または［閉じる］→ もう一度ブックマークを押す。送信・登録はされていません','ng');});};}
+function csv(t){var R=[],r=[],f='',q=false;for(var i=0;i<t.length;i++){var c=t[i];if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++;}else q=false;}else f+=c;}else if(c=='"')q=true;else if(c==','){r.push(f);f='';}else if(c=='\n'){r.push(f.replace(/\r$/,''));R.push(r);r=[];f='';}else f+=c;}if(f||r.length){r.push(f.replace(/\r$/,''));R.push(r);}return R;}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+// 公開前の商品（シートが商品名を取れなかったもの）は <span data-bo-name="商品コード"></span> で来る。BOの商品データから商品名を入れる
+async function names(d){
+ var re=/<span data-bo-name="([^"]+)"><\/span>/g,m,cs=[];while((m=re.exec(d.html)))if(cs.indexOf(m[1])<0)cs.push(m[1]);
+ if(!cs.length)return d;
+ say('公開前の商品 '+cs.length+'件の商品名をBOから読んでいます（20〜30秒）…');
+ var G=new URLSearchParams([['table','tmpgoods'],['format','CSV'],['header','1'],['export.x','実行']]);
+ var q=csv(new TextDecoder('shift_jis').decode(await (await fetch(ROOT+'import/exp_goods.aspx',{method:'POST',body:G,credentials:'include'})).arrayBuffer()));
+ var h=q[0]||[],ic=h.indexOf('商品コード'),iname=h.indexOf('商品名');
+ if(ic<0||iname<0)throw new Error('BOの商品データを読めません（ログイン切れの可能性）');
+ var nm={};for(var i=1;i<q.length;i++){var k=(q[i][ic]||'').trim();if(k&&!nm[k])nm[k]=(q[i][iname]||'').trim();}
+ var miss=cs.filter(function(c){return !nm[c];});
+ if(miss.length)throw new Error('PICK UPの商品コードがBOにありません：'+miss.join('、')+'（依頼シートのコードを確認）');
+ cs.forEach(function(c){
+  d.html=d.html.split('<span data-bo-name="'+c+'"></span>').join(esc(nm[c]));
+  var rx=new RegExp('・[^\\n]*(\\n  [^\\n]*/g'+c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'/)','g');
+  d.text=d.text.replace(rx,function(a,u){return '・'+nm[c]+u;});});
+ return d;}
 function run(d){
  say('予約配信の画面を開いています…');
  var f=el('iframe','flex:1;border:0;width:100%');box.appendChild(f);var stage=0,tries=0,filled=false;
@@ -33,7 +52,7 @@ function run(d){
    if(q('input[type=password]'))throw new Error('ログイン画面です。BOにログインしてから押してください');
    if(stage==0){stage=-1;f.src=URL1;return;}
    throw new Error('予約配信の画面を開けませんでした（'+g.title+'）。BOのトップ画面で押し直してください');
-  }catch(e){say2('⛔ 失敗[v2.3]：'+e.message,'この後の流れ：画面の赤字を直して手で続ける、または［閉じる］→ もう一度ブックマークを押す。送信・登録はされていません','ng');}};
+  }catch(e){say2('⛔ 失敗[v2.4]：'+e.message,'この後の流れ：画面の赤字を直して手で続ける、または［閉じる］→ もう一度ブックマークを押す。送信・登録はされていません','ng');}};
  f.src=URL1;}
 function after(g,d){
  var tx=(g.body.innerText||'').replace(/\s+/g,'');
@@ -69,6 +88,6 @@ function step2(g,q,d){
  var tb=btn(g,'テスト配信');if(tb){tb.style.outline='4px solid #f79009';tb.scrollIntoView({block:'center'});}
  var n=d.test.split(/[,\s]+/).filter(Boolean).length,wd='日月火水木金土'.charAt(new Date(d.date).getDay());
  say2('✅ 入力完了（まだ送信・登録はされていません）','この後の流れ：①オレンジ枠の［テスト配信］→ ②届いたメールを確認 → ③［次へ］→［登録する］→ ④予約一覧で「配信待ち」を確認 ｜ 確認：'+d.date.slice(5).replace('/','月').replace(/^0/,'')+'日('+wd+') '+String(+d.time.slice(0,2))+':00 配信・テスト送信先 '+n+'件','ok');}
-function start(){ if(navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(function(t){try{run(parse(t));}catch(e){ask();}},function(){ask();});}else{ask();} }
+function start(){ if(navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(function(t){var d;try{d=parse(t);}catch(e){ask();return;}names(d).then(run,function(e){say2('⛔ 失敗[v2.4]：'+e.message,'この後の流れ：［閉じる］→ もう一度ブックマークを押す。送信・登録はされていません','ng');});},function(){ask();});}else{ask();} }
 start();
 })();
