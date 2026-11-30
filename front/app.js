@@ -22,7 +22,7 @@
   var STG = /mercart-stg/.test(L.hostname);
   var PROD = !!(C.prod && (C.prod.hosts || []).indexOf(L.hostname) >= 0);
   if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
-    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
+    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
   function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
   var CDN = window.SIS_CDN || '';
   var SIS = window.SIS = { loaded: true, version: C.version, ref: (window.SIS_REF || '').slice(0, 7), events: [], active: {}, show: null };
@@ -74,7 +74,32 @@
   /* 在庫の言い方：在庫10点以下は「在庫残りわずか」、3点以下は「在庫残り3点・2点・1点」。
      在庫数はBOの在庫検索から貴社stgの sis_data.js に置いたもの（stock）。画面の在庫記号×（在庫なし）のほうを優先する */
   var STK = null;
-  function stockMap() { return STK ? Promise.resolve(STK) : autoData().then(function (d) {
+  /* 在庫数の取り方（2026-12-01〜）：メルカートの「在庫数の表示方法＝実数表示」で画面に出る在庫数をそのまま読む（stockSource: 'page'）。
+     画面の数字は読み取ったらすぐ元の ○△× に戻す。人・PC・書き出しファイルは不要 */
+  var PAGESRC = C.stockSource === 'page', QTY = {};
+  function symOf(n) { var lim = C.stockCommentLimit == null ? 1 : C.stockCommentLimit; return n <= 0 ? '×' : n <= lim ? '△' : '○'; }
+  var STKSEL = '#spec_stock_msg, [class*="goods-stock"] dd';
+  function fixStock(root) {
+    if (!root || !root.querySelectorAll) return;
+    [].slice.call(root.matches && root.matches(STKSEL) ? [root] : []).concat([].slice.call(root.querySelectorAll(STKSEL))).forEach(function (dd) {
+      if (dd.hasAttribute('data-sis-qty')) return;
+      var t = (dd.textContent || '').trim(), n = /^\d+$/.test(t) ? +t : null;
+      dd.setAttribute('data-sis-qty', n == null ? '' : n);
+      if (n != null) {
+        dd.textContent = symOf(n);
+        var dl = dd.closest('dl'), cd = dl && dl.previousElementSibling && /goods-code/.test(dl.previousElementSibling.className) ? (dl.previousElementSibling.querySelector('dd') || {}).textContent : null;
+        var code = dd.id === 'spec_stock_msg' ? codeOf(P) : cd && cd.trim();
+        if (code) QTY[code] = n;
+      }
+      dd.classList.add('sis-stk-done');
+    });
+  }
+  function watchStock() { // 実数表示の数字は、設定（stockSource）に関係なく常に ○△× に戻す。あとから開くクイックビューも
+    fixStock(D.body || D);
+    if ('MutationObserver' in window && D.body) new MutationObserver(function (ms) { ms.forEach(function (mu) { [].forEach.call(mu.addedNodes, function (nd) { if (nd.nodeType === 1) fixStock(nd); }); }); }).observe(D.body, { childList: true, subtree: true });
+  }
+  if (D.body) watchStock(); else D.addEventListener('DOMContentLoaded', watchStock);
+  function stockMap() { if (PAGESRC) { STK = QTY; return Promise.resolve(STK); } return STK ? Promise.resolve(STK) : autoData().then(function (d) {
     var at = d && d.stockAt ? new Date(String(d.stockAt).slice(0, 16).replace(' ', 'T') + ':00+09:00') : null;
     var maxH = d && d.soldOk === false ? (C.stockNoSoldMaxHours || 3) : (C.stockMaxAgeHours || 36); // 売れた数が取れないときは、書き出しから短い時間だけ使う
     var fresh = at && !isNaN(at) && now() - at < maxH * 3600e3; // 在庫数が古いときは出さない（両群とも）
@@ -583,6 +608,7 @@
       var ca = d.querySelector('.block-color--item.active'), color = ca ? ca.getAttribute('title') || '' : '';
       var size = ((d.querySelector('.block-size--item.active') || {}).textContent || '').trim();
       var stock = ((d.querySelector('#spec_stock_msg') || {}).textContent || '').trim();
+      if (/^\d+$/.test(stock)) { QTY[code] = +stock; stock = symOf(+stock); } // 実数表示の商品ページ：数字を記録して記号に戻す
       return { code: code, href: '/shop/g/g' + code + '/', name: name, color: color, size: size, img: img,
         price: num((d.querySelector('.block-goods-price--price') || {}).textContent), orig: num((d.querySelector('.block-goods-price--default-price') || {}).textContent), stock: stock, low: /△|残りわずか/.test(stock), soldout: /×|在庫なし|売り切れ/.test(stock) };
     }).catch(function () { return null; });
@@ -1388,17 +1414,17 @@
     if (!qvCache[k]) {
       var c = ss('qv_' + k); if (c && Date.now() - c.t < 10 * 60e3) qvCache[k] = Promise.resolve(c.m);
       else if (SP) qvCache[k] = new Promise(function (res) { qvQueue.push(function () { // スマホ版はクイックビューが使えない（500になる）ので商品ページの在庫表示を読む
-        return goodsInfo(code).then(function (g) { var m = {}; if (g && g.stock) m[code] = g.soldout ? '×' : g.low ? '△' : '○'; ss('qv_' + k, { t: Date.now(), m: m }); res(m); });
+        return goodsInfo(code).then(function (g) { var m = {}; if (QTY[code] != null) m[code] = QTY[code]; else if (g && g.stock) m[code] = g.soldout ? '×' : g.low ? '△' : '○'; ss('qv_' + k, { t: Date.now(), m: m }); res(m); });
       }); pump(); });
       else qvCache[k] = new Promise(function (res) { qvQueue.push(function () {
         return get('/shop/goods/quickviewajax.aspx?goods=' + encodeURIComponent(code), 6000).then(function (html) {
-          var t = parseDoc(html).body.textContent.replace(/\s+/g, ' '), m = {}, re = /商品コード\s*([\w-]+)\s*在庫\s*([○△×])/g, x;
-          while ((x = re.exec(t))) m[x[1]] = x[2];
+          var t = parseDoc(html).body.textContent.replace(/\s+/g, ' '), m = {}, re = /商品コード\s*([\w-]+)\s*在庫\s*([○△×]|\d+)/g, x;
+          while ((x = re.exec(t))) { if (/^\d+$/.test(x[2])) { m[x[1]] = +x[2]; } else m[x[1]] = x[2]; }
           ss('qv_' + k, { t: Date.now(), m: m }); res(m);
         }).catch(function () { res({}); });
       }); pump(); });
     }
-    return qvCache[k].then(function (m) { return m[code] || null; });
+    return qvCache[k].then(function (m) { Object.keys(m || {}).forEach(function (c) { if (typeof m[c] === 'number') QTY[c] = m[c]; }); var v = m[code]; return typeof v === 'number' ? symOf(v) : v || null; });
   }
   function pump() { while (qvRunning < (SP ? 2 : 3) && qvQueue.length) { qvRunning++; qvQueue.shift()().then(function () { qvRunning--; pump(); }); } }
   FX.listStock = function () {
@@ -1406,7 +1432,9 @@
     var n = 0, io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); mark(e.target); } }); }, { rootMargin: '200px' }) : null;
     function mark(img) {
       var a = img.closest('a'), code = a && codeOf(a.getAttribute('href')); if (!code) return;
-      stockMap().then(function () { // 在庫数（毎日更新）だけで判定し、商品ページを裏で読みに行かない（本番のアクセス数を増やさない）
+      var g = abGroup('listStock'), v = (SIS.abf || {})[g];
+      if (PAGESRC && v === 'B' && ss('abSeen_' + g)) return; // 出さない側は記録が済んだら在庫を読みに行かない（本番のアクセスを増やさない）
+      (PAGESRC ? quickStock(code) : stockMap()).then(function () { // 実数表示：見えた商品だけクイックビュー（スマホは商品ページ）から在庫数を読む
         var s = '', lbl = stockText(code); if (!lbl) return; if (gate('listStock')) return;
         var wrap = img.parentNode; if (wrap.querySelector('.sis-stk')) return;
         if (getComputedStyle(wrap).position === 'static') wrap.style.position = 'relative';

@@ -1,8 +1,11 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "lowStockMax": 3,
+  "stockSource": "page",
+  "stockCommentLimit": 1,
+  "_stockSource": "page＝メルカートの「在庫数の表示方法＝実数表示」で画面に出る在庫数を読み、画面は○△×に戻す（stockCommentLimit以下で△、0で×）。file＝sis_stock.js−売れた数（旧方式）（2026-12-01）",
   "_lowStockMax": "在庫わずかバッジは在庫1〜この数の色・サイズだけに「在庫残り◯点」を出す。在庫0・4点以上・在庫数が古いときは出さない（2026-11-25）",
   "prod": {
     "_readme": "貴社の公開サイト（本番）で動かすものだけ。ここに無い施策は本番では動かない。全停止は本番のuser.js・user_sb.jsのローダー1行を消す（2026-11-30）",
@@ -40,7 +43,9 @@
     "stockUrl": "/js/usr/sis_stock.js",
     "soldUrl": "https://script.google.com/macros/s/AKfycbwU48lEg_d8WAnrl9xHaBBlnfMRAJ4X5Z6GndUc3dANXzVOPfG60lwLrmONz568gJemFA/exec",
     "soldEnv": "prod",
-    "stockNoSoldMaxHours": 3
+    "stockNoSoldMaxHours": 3,
+    "stockSource": "page",
+    "stockCommentLimit": 1
   },
   "shop": {
     "freeShipping": 5000,
