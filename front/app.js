@@ -18,6 +18,8 @@
   var D = document, L = location, Q = new URLSearchParams(L.search);
   /* 本番（貴社の公開サイト）は config.prod の施策だけを動かす。関係者（?sis=p を開いた端末）でも同じ。
      関係者の操作と検証環境は GA4 に送らない（検証環境も本番と同じ GA4 に入っているため） */
+  /* 関係者の端末を固定（2026-12-01）：?sis_me=A を一度開くと「関係者（GA4に送らない）＋在庫わずかバッジはA群」で固定。?sis_me=B でB群、?sis_me=off で解除 */
+  (function () { try { var me = Q.get('sis_me'); if (me === 'off') { localStorage.removeItem('sis_p'); localStorage.removeItem('sis_abfix'); } else if (me === 'A' || me === 'B') { localStorage.setItem('sis_p', '1'); localStorage.setItem('sis_abfix', 'f:lowStock:' + me); } } catch (e) {} })();
   var STAFF = (function () { try { return localStorage.getItem('sis_p') === '1'; } catch (e) { return false; } })();
   var STG = /mercart-stg/.test(L.hostname);
   var PROD = !!(C.prod && (C.prod.hosts || []).indexOf(L.hostname) >= 0);
@@ -134,7 +136,7 @@
   function upName(g, k) { return ('sis_' + k + '_' + g).toLowerCase().slice(0, 24); } // GA4のユーザープロパティ名（例 sis_ab_lowstock・sis_seen_lowstock）
   function unitOf(t) { return t && t.unit === 'member' && MID ? 'm' : 'd'; }
   function abKey(g, t) { return (unitOf(t) === 'm' ? MID : vid) + ':f:' + g + (t && t.seed != null ? ':' + t.seed : ''); } // 例 会員ID:f:lowStock:612（612＝事前に客層をそろえた番号）
-  var abOverride = {}; (Q.get('sis_ab') || '').split(',').forEach(function (kv) { var i = kv.lastIndexOf(':'); if (i > 0) abOverride[kv.slice(0, i)] = kv.slice(i + 1); }); // 例 sis_ab=welcome:B,f:ranking:B
+  var abOverride = {}; (((function () { try { return localStorage.getItem('sis_abfix') || ''; } catch (e) { return ''; } })()) + ',' + (Q.get('sis_ab') || '')).split(',').forEach(function (kv) { var i = kv.lastIndexOf(':'); if (i > 0) abOverride[kv.slice(0, i)] = kv.slice(i + 1); }); // 例 sis_ab=welcome:B,f:ranking:B
   function ab(test) {
     var t = (C.ab || {})[test]; if (!t || !F.ab) return 'A';
     var hv = hash(vid + ':' + test), v = abOverride[test];
