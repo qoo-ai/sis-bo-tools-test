@@ -25,6 +25,8 @@
   var PROD = !!(C.prod && (C.prod.hosts || []).indexOf(L.hostname) >= 0);
   if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
     ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
+  /* 本番ではURLの画面確認用パラメータ（sis_stock・sis_show など）を読まない。外部から作ったリンクで表示を変えられないようにする（2026-12-01）。関係者の端末固定 sis_me だけ残す */
+  if (PROD) { var keepQ = new URLSearchParams(); if (Q.has('sis_me')) keepQ.set('sis_me', Q.get('sis_me')); Q = keepQ; }
   function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
   var CDN = window.SIS_CDN || '';
   var SIS = window.SIS = { loaded: true, version: C.version, ref: (window.SIS_REF || '').slice(0, 7), events: [], active: {}, show: null };

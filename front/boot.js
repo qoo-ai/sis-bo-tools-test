@@ -19,10 +19,10 @@
       if (cfg.tidy && cfg.tidy.on && (!prod || (cfg.prod.features || []).indexOf('tidy') >= 0)) { var t = document.createElement('script'); t.src = CDN(ref) + 'tidy.js'; t.charset = 'utf-8'; t.async = true; document.head.appendChild(t); }  // イベントページの整理（守り）
     }).catch(function () {});
   }
-  var m = location.search.match(/[?&]sis_ref=([0-9a-f]{40})/);
-  if (m) return load(m[1]);
   var me = (document.currentScript && document.currentScript.src || '').match(/@([0-9a-f]{40})\/front\/boot\.js/);
-  if (me) return load(me[1]); // 本番：ローダー1行に書いたコミットに固定（テスト用の変更が本番に勝手に出ない）
+  if (me) return load(me[1]); // 本番：ローダー1行に書いたコミットに固定。URLで読むコミットを変えることはできない（2026-12-01 メルカート指摘で修正）
+  var m = /(^|\.)mercart-stg\.net$/.test(location.hostname) && location.search.match(/[?&]sis_ref=([0-9a-f]{40})/);
+  if (m) return load(m[1]); // 検証環境（IP制限あり）だけ、URLでコミットを指定して確認できる
   var cached = ss('sis_ref'), at = +ss('sis_ref_at') || 0;
   if (cached && Date.now() - at < 120000) return load(cached);
   var ac = window.AbortController ? new AbortController() : null;
