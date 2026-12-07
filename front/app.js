@@ -1547,10 +1547,10 @@
   }
   function rankFeed() {
     if (rankP) return rankP;
-    var c = ls('rank');
+    var c = ls('rank'); if (c && c.u !== C.rankUrl) c = null; // 読み先が変わったら、前に保存したデータは使わない
     if (c && Date.now() - c.t < 3 * 3600e3 && rankOk(c.d)) return (rankP = Promise.resolve(rankOk(c.d)));
     return (rankP = fetch(C.rankUrl, { cache: 'no-store', credentials: 'omit' }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
-      .then(function (d) { var w = rankOk(d); if (w) ls('rank', { t: Date.now(), d: d }); return w || (c && rankOk(c.d)) || null; })
+      .then(function (d) { var w = rankOk(d); if (w) ls('rank', { u: C.rankUrl, t: Date.now(), d: d }); return w || (c && rankOk(c.d)) || null; })
       .catch(function () { return (c && rankOk(c.d)) || null; }));
   }
   var weeklyP = null;
