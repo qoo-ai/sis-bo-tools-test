@@ -522,7 +522,7 @@
   }
   function card(g, opt) {
     opt = opt || {};
-    var bd = (opt.rank ? '<span class="sis-medal' + (opt.rank <= 3 ? ' m' + opt.rank : '') + '">' + opt.rank + '</span>' : '') + (opt.badge || '') + (function () { var t = stockText(g.code, g.low); return t && !/在庫/.test(opt.badge || '') ? '<span class="sis-tag sis-t-r">' + t + '</span>' : ''; })();
+    var bd = (opt.rank ? '<span class="sis-medal' + (opt.rank <= 3 ? ' m' + opt.rank : '') + '">' + opt.rank + '</span>' : '') + (opt.badge || '') + (function () { if (!fOn('lowStock') || (SIS.abf || {}).lowStock === 'B') return ''; var t = stockText(g.code, g.low); return t && !/在庫/.test(opt.badge || '') ? '<span class="sis-tag sis-t-r">' + t + '</span>' : ''; })(); // 在庫わずかの表示は、在庫わずかバッジが動いている（出す側の）ときだけ
     var sale = g.orig && g.orig > g.price;
     return '<a class="sis-card" href="' + esc(g.href) + '" data-sis-goods="' + esc(g.code) + '"><div class="sis-im">' + (g.img ? '<img src="' + esc(g.img) + '" alt="' + esc(g.name) + '" onerror="var c=this.closest(\'.sis-card\');if(c)c.remove()">' : '<img alt="">') + (bd ? '<div class="sis-bd">' + bd + '</div>' : '') + '</div>' +
       (opt.why ? '<div class="sis-why2">' + esc(opt.why) + '</div>' : '') +
