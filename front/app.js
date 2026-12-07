@@ -24,7 +24,7 @@
   var STG = /mercart-stg/.test(L.hostname);
   var PROD = !!(C.prod && (C.prod.hosts || []).indexOf(L.hostname) >= 0);
   if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
-    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit', 'rankUrl', 'rankMaxAgeHours', 'staffMembers'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
+    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit', 'rankUrl', 'rankMaxAgeHours', 'staffMembers', 'rankTabs'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
   /* 本番ではURLの画面確認用パラメータ（sis_stock・sis_show など）を読まない。外部から作ったリンクで表示を変えられないようにする（2026-12-01）。関係者の端末固定 sis_me だけ残す */
   if (PROD) { var keepQ = new URLSearchParams(); if (Q.has('sis_me')) keepQ.set('sis_me', Q.get('sis_me')); Q = keepQ; }
   function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
@@ -1540,7 +1540,8 @@
     if (!d || !Array.isArray(d.genres) || !d.at) return null;
     var at = new Date(String(d.at).slice(0, 16).replace(' ', 'T') + ':00+09:00');
     if (isNaN(at) || Date.now() - at > (C.rankMaxAgeHours || 48) * 3600e3) return null;
-    var gs = d.genres.slice(0, 6).filter(function (g) { return g && typeof g.name === 'string' && g.name.length <= 12 && Array.isArray(g.items); })
+    var tabs = C.rankTabs || ['総合', 'トップス', 'ボトムス', '服飾雑貨']; // タブ名は決まった名前だけ（配信元が書き換えられても、任意の文字は画面に出ない）
+    var gs = d.genres.slice(0, 6).filter(function (g) { return g && tabs.indexOf(g.name) >= 0 && Array.isArray(g.items); })
       .map(function (g) { return { name: g.name, items: g.items.filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 30) }; });
     return gs.length ? { genres: gs, period: /^[0-9\/〜]{3,13}$/.test(d.period || '') ? d.period : '', days: Math.min(31, Math.max(1, +d.days || 14)), at: String(d.at).slice(0, 16) } : null;
   }

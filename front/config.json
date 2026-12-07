@@ -1,7 +1,7 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.7.1",
+  "version": "1.7.2",
   "lowStockMax": 3,
   "stockSource": "page",
   "stockCommentLimit": 1,
@@ -51,7 +51,13 @@
     "staffMembers": [
       "l0lb3x"
     ],
-    "_staffMembers": "関係者の会員（テスト用のダミー会員 SIS テスト）。会員IDから作った番号だけを書く。ログインすると全施策A群・GA4に送らない"
+    "_staffMembers": "関係者の会員（テスト用のダミー会員 SIS テスト）。会員IDから作った番号だけを書く。ログインすると全施策A群・GA4に送らない",
+    "rankTabs": [
+      "総合",
+      "トップス",
+      "ボトムス",
+      "服飾雑貨"
+    ]
   },
   "shop": {
     "freeShipping": 5000,
@@ -563,5 +569,11 @@
   "rankMaxAgeHours": 48,
   "staffMembers": [
     "l0lb3x"
+  ],
+  "rankTabs": [
+    "総合",
+    "トップス",
+    "ボトムス",
+    "服飾雑貨"
   ]
 }
