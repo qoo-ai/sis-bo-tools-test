@@ -624,8 +624,7 @@
   function goodsFast(code) { // ランキング用：30分以内に見た商品は取り直さない（ページがない商品も含む）。6時間以内なら前回の結果を先に出して裏で取り直す
     var m = ls('gi') || {}, x = m[code], age = x ? Date.now() - x.t : 1e12;
     function fetchIt() { return goodsInfo(code).then(function (g) { { var mm = ls('gi') || {}; mm[code] = { g: g, t: Date.now() }; var ks = Object.keys(mm); if (ks.length > 200) ks.sort(function (p, q) { return mm[p].t - mm[q].t; }).slice(0, ks.length - 200).forEach(function (k) { delete mm[k]; }); ls('gi', mm); } return g; }); }
-    if (age < 1800e3) return Promise.resolve(x.g);
-    if (age < 6 * 3600e3) { fetchIt(); return Promise.resolve(x.g); }
+    if (age < 1800e3) return Promise.resolve(x.g); // 30分を過ぎたら取り直す（売り切れた商品を古い結果のまま出さない）
     return fetchIt();
   }
   function saleCount() { return get(SHOP.salePage, 8000).then(function (html) { return num((parseDoc(html).querySelector('.pager-count') || {}).textContent); }).catch(function () { return 0; }); }
@@ -1543,7 +1542,8 @@
     var tabs = C.rankTabs || ['総合', 'トップス', 'ボトムス', '服飾雑貨']; // タブ名は決まった名前だけ（配信元が書き換えられても、任意の文字は画面に出ない）
     var gs = d.genres.slice(0, 6).filter(function (g) { return g && tabs.indexOf(g.name) >= 0 && Array.isArray(g.items); })
       .map(function (g) { return { name: g.name, items: g.items.filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 30) }; });
-    return gs.length ? { genres: gs, period: /^[0-9\/〜]{3,13}$/.test(d.period || '') ? d.period : '', days: Math.min(31, Math.max(1, +d.days || 14)), at: String(d.at).slice(0, 16) } : null;
+    var alt = {}; if (d.alt && typeof d.alt === 'object') Object.keys(d.alt).slice(0, 200).forEach(function (k) { if (/^[0-9A-Za-z-]{3,30}$/.test(k) && Array.isArray(d.alt[k])) alt[k] = d.alt[k].filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 3); }); // いちばん売れた色・サイズが売り切れのときに代わりに出す色・サイズ
+    return gs.length ? { alt: alt, genres: gs, period: /^[0-9\/〜]{3,13}$/.test(d.period || '') ? d.period : '', days: Math.min(31, Math.max(1, +d.days || 14)), at: String(d.at).slice(0, 16) } : null;
   }
   function rankFeed() {
     if (rankP) return rankP;
@@ -1629,14 +1629,18 @@
         var mk = evPlace(h('<div class="sis-root" id="sis-sec-ranking" aria-hidden="true" style="height:1px"></div>'));
         whenNear(mk, '0px', function () { gate('ranking'); }); SIS.active.ranking = '出さない側（目印のみ）'; return false;
       }
-      var el = evSection('ranking', '売れ筋ランキング', '', '<div class="sis-tabs" role="tablist">' + genres.map(function (g, i) { return '<button type="button" role="tab" aria-selected="' + (i === 0) + '" data-g="' + i + '">' + esc(g.name) + '</button>'; }).join('') + '</div><div class="sis-grid sis-g5" id="sis-rank-grid">' + '<div class="sis-skel"></div>'.repeat(5) + '</div>', '直近' + w.days + '日間' + (w.period ? '（' + esc(w.period) + '）' : '') + 'の購入数');
+      var el = evSection('ranking', '売れ筋ランキング', '', '<div class="sis-tabs" role="tablist">' + genres.map(function (g, i) { return '<button type="button" role="tab" aria-selected="' + (i === 0) + '" data-g="' + i + '">' + esc(g.name) + '</button>'; }).join('') + '</div><div class="sis-grid sis-g5" id="sis-rank-grid">' + '<div class="sis-skel"></div>'.repeat(5) + '</div>');
       var cur = -1;
       function show(i) {
         cur = i;
         [].slice.call(el.querySelectorAll('.sis-tabs button')).forEach(function (b) { b.setAttribute('aria-selected', String(+b.getAttribute('data-g') === i)); });
         el.querySelector('#sis-rank-grid').innerHTML = '<div class="sis-skel"></div>'.repeat(5); // 切り替えた瞬間に前のタブの商品を消す（読み込み中に別ジャンルの商品が見えないように）
         var codes = genres[i].items.slice(0, 14); // 売り切れで外れる分の予備を入れて14件
-        Promise.all(codes.map(goodsFast)).then(function (arr) {
+        function pick(code) { // その色・サイズが売り切れなら、同じ商品のほかの色・サイズ（売れた順）を出す。全部売り切れなら出さない
+          var list = [code].concat((w.alt || {})[code] || []);
+          return list.reduce(function (pr, c) { return pr.then(function (g) { return g && g.price && !g.soldout ? g : goodsFast(c); }); }, Promise.resolve(null));
+        }
+        Promise.all(codes.map(pick)).then(function (arr) {
           if (cur !== i) return;
           var rows = uniqProduct(arr.filter(function (g) { return g && g.price && !g.soldout; })).slice(0, 10); // 同じ商品の色・サイズ違いは1つにまとめる
           el.querySelector('#sis-rank-grid').innerHTML = rows.map(function (g, k) { return card(g, { badge: '' }).replace('<div class="sis-im">', '<div class="sis-im"><span class="sis-rk' + (k === 0 ? ' r1' : '') + '">' + (k + 1) + '位</span>'); }).join('');
