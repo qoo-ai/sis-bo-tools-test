@@ -1540,9 +1540,9 @@
     var at = new Date(String(d.at).slice(0, 16).replace(' ', 'T') + ':00+09:00');
     if (isNaN(at) || Date.now() - at > (C.rankMaxAgeHours || 48) * 3600e3) return null;
     var tabs = C.rankTabs || ['総合', 'トップス', 'ボトムス', '服飾雑貨']; // タブ名は決まった名前だけ（配信元が書き換えられても、任意の文字は画面に出ない）
-    var gs = d.genres.slice(0, 6).filter(function (g) { return g && tabs.indexOf(g.name) >= 0 && Array.isArray(g.items); })
+    var gs = d.genres.slice(0, 20).filter(function (g) { return g && tabs.indexOf(g.name) >= 0 && Array.isArray(g.items); })
       .map(function (g) { return { name: g.name, items: g.items.filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 30) }; });
-    var alt = {}; if (d.alt && typeof d.alt === 'object') Object.keys(d.alt).slice(0, 200).forEach(function (k) { if (/^[0-9A-Za-z-]{3,30}$/.test(k) && Array.isArray(d.alt[k])) alt[k] = d.alt[k].filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 3); }); // いちばん売れた色・サイズが売り切れのときに代わりに出す色・サイズ
+    var alt = {}; if (d.alt && typeof d.alt === 'object') Object.keys(d.alt).slice(0, 200).forEach(function (k) { if (/^[0-9A-Za-z-]{3,30}$/.test(k) && Array.isArray(d.alt[k])) alt[k] = d.alt[k].filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 8); }); // いちばん売れた色・サイズが売り切れのときに代わりに出す色・サイズ（同じ商品のサイズ違い・色違い）
     return gs.length ? { alt: alt, genres: gs, period: /^[0-9\/〜]{3,13}$/.test(d.period || '') ? d.period : '', days: Math.min(31, Math.max(1, +d.days || 14)), at: String(d.at).slice(0, 16) } : null;
   }
   function rankFeed() {
@@ -1556,7 +1556,7 @@
   var weeklyP = null;
   function weekly() { return weeklyP || (weeklyP = (C.rankUrl ? rankFeed() : siteData().then(function (d) { return d && d.rank7; })).then(function (w) {
     if (!w) return null;
-    if (!w.index) { w.index = {}; (w.genres || []).forEach(function (g) { (g.items || []).forEach(function (code, i) { var k = pkey(code); if (g.name === '総合') { (w.index[k] = w.index[k] || {}).all = i + 1; } else { (w.index[k] = w.index[k] || {}).g = g.name; w.index[k].r = i + 1; } }); });
+    if (!w.index) { w.index = {}; (w.genres || []).forEach(function (g) { (g.items || []).forEach(function (code, i) { [code].concat((w.alt || {})[code] || []).forEach(function (c) { var t = (w.index[pkey(c)] = w.index[pkey(c)] || {}); if (!t.top || i + 1 < t.top) t.top = i + 1; }); var k = pkey(code); if (g.name === '総合') { (w.index[k] = w.index[k] || {}).all = i + 1; } else { (w.index[k] = w.index[k] || {}).g = g.name; w.index[k].r = i + 1; } }); });
       Object.keys(w.alias || {}).forEach(function (k) { if (w.index[w.alias[k]]) w.index[k] = w.index[w.alias[k]]; }); } // 同じ商品の色・サイズ違いにも同じ順位
     return w;
   })); }
@@ -1657,8 +1657,9 @@
   FX.rankAdd = function () {
     if (PAGE !== 'goods' || !ss('abSeen_ranking')) return;
     weekly().then(function (w) {
-      if (!w) return; var code = codeOf(P), k = code && pkey(code), x = k && w.index[k];
-      if (!x || !((x.all && x.all <= 10) || (x.r && x.r <= 10))) return;
+      if (!w) return; var code = codeOf(P), k = code && pkey(code);
+      var hit = familyCodes().some(function (c) { var x = w.index[pkey(c)]; return x && x.top && x.top <= 10; }); // この商品の色・サイズ違いのどれかが、どれかのタブの10位以内
+      if (!hit) return;
       D.querySelectorAll('.block-add-cart--btn').forEach(function (b) { b.addEventListener('click', function () { if (ss('rankAdd_' + k)) return; ss('rankAdd_' + k, 1); track('ranking', 'rank_add', { sis_label: code }); }); });
       SIS.active.rankAdd = '掲載商品';
     });
