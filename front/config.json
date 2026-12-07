@@ -1,51 +1,57 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.6.2",
+  "version": "1.7.0",
   "lowStockMax": 3,
   "stockSource": "page",
   "stockCommentLimit": 1,
   "_stockSource": "page＝メルカートの「在庫数の表示方法＝実数表示」で画面に出る在庫数を読み、画面は○△×に戻す（stockCommentLimit以下で△、0で×）。file＝sis_stock.js−売れた数（旧方式）（2026-12-01）",
   "_lowStockMax": "在庫わずかバッジは在庫1〜この数の色・サイズだけに「在庫残り◯点」を出す。在庫0・4点以上・在庫数が古いときは出さない（2026-11-25）",
   "prod": {
-    "_readme": "貴社の公開サイト（本番）で動かすものだけ。ここに無い施策は本番では動かない。全停止は本番のuser.js・user_sb.jsのローダー1行を消す（2026-11-30）",
+    "_readme": "貴社の公開サイト（本番）で動かすものだけ。ここに無い施策は本番では動かない。全停止は本番のuser.js・user_sb.jsのローダー1行を消す（2026-11-30）。2026-12-08：在庫わずかバッジのA/Bは終了し全員に出さない。02 売れ筋ランキングのA/Bを開始",
     "hosts": [
       "drugstores-shop.com",
       "www.drugstores-shop.com"
     ],
     "features": [
-      "lowStock",
-      "listStock",
+      "ranking",
+      "rankAdd",
       "orderDone",
       "ab",
       "ga4"
     ],
     "abFeatures": {
-      "lowStock": {
+      "ranking": {
         "weights": [
           50,
           50
         ],
         "gate": true,
         "unit": "member",
-        "seed": 612
+        "seed": 350
       }
     },
     "abGroups": {
-      "lowStock": [
-        "lowStock",
-        "listStock"
+      "ranking": [
+        "ranking",
+        "rankAdd"
       ]
     },
     "ab": {},
     "stockMaxAgeHours": 72,
     "dataUrl": null,
     "stockUrl": "/js/usr/sis_stock.js",
-    "soldUrl": "https://script.google.com/macros/s/AKfycbwU48lEg_d8WAnrl9xHaBBlnfMRAJ4X5Z6GndUc3dANXzVOPfG60lwLrmONz568gJemFA/exec",
+    "soldUrl": null,
     "soldEnv": "prod",
     "stockNoSoldMaxHours": 3,
     "stockSource": "page",
-    "stockCommentLimit": 1
+    "stockCommentLimit": 1,
+    "rankUrl": "https://script.google.com/macros/s/AKfycbw22gUrLGNhYSUHlPDHbxY3XimkzFiBPyAKyPb4BMM-dMJawPLy4WbiT0rGjYRz63r60g/exec",
+    "rankMaxAgeHours": 48,
+    "staffMembers": [
+      "l0lb3x"
+    ],
+    "_staffMembers": "関係者の会員（テスト用のダミー会員 SIS テスト）。会員IDから作った番号だけを書く。ログインすると全施策A群・GA4に送らない"
   },
   "shop": {
     "freeShipping": 5000,
@@ -504,7 +510,9 @@
         50,
         50
       ],
-      "gate": true
+      "gate": true,
+      "unit": "member",
+      "seed": 350
     },
     "shipbar": {
       "weights": [
@@ -542,7 +550,7 @@
     ],
     "ranking": [
       "ranking",
-      "bestBadge"
+      "rankAdd"
     ]
   },
   "stockUrl": "/js/usr/sis_stock.js",
@@ -550,5 +558,10 @@
   "soldEnv": "stg",
   "stockMaxAgeHours": 72,
   "stockNoSoldMaxHours": 3,
-  "_stock": "在庫数＝sis_stock.js（BOのセッション維持ON中に1時間ごと書き出し）−その後に注文で売れた数（注文完了ページ→GAS）。72時間より古い、または売れた数が取れず3時間より古いときは両群とも出さない（2026-12-01）"
+  "_stock": "在庫数＝sis_stock.js（BOのセッション維持ON中に1時間ごと書き出し）−その後に注文で売れた数（注文完了ページ→GAS）。72時間より古い、または売れた数が取れず3時間より古いときは両群とも出さない（2026-12-01）",
+  "rankUrl": "https://script.google.com/macros/s/AKfycbw22gUrLGNhYSUHlPDHbxY3XimkzFiBPyAKyPb4BMM-dMJawPLy4WbiT0rGjYRz63r60g/exec",
+  "rankMaxAgeHours": 48,
+  "staffMembers": [
+    "l0lb3x"
+  ]
 }
