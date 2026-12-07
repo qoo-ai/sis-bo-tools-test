@@ -405,7 +405,7 @@
     '.sis-hs-code{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border-radius:999px;background:#fff;border:2px dashed var(--sis-c)}.sis-hs-code code{font-family:inherit;font-size:18px;font-weight:800;letter-spacing:.06em;color:var(--sis-cd)}',
     '.sis-hs-code button{min-height:34px;padding:0 14px;border-radius:999px;border:0;background:var(--sis-c);color:#fff;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}',
     '.sis-hsplit-sp{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--sis-pl)}.sis-hsplit-sp .sis-hs-t{font-size:11px;line-height:1.3}.sis-hsplit-sp .sis-hs-code{padding:3px 4px 3px 10px;gap:6px}.sis-hsplit-sp .sis-hs-code code{font-size:14px}.sis-hsplit-sp .sis-tiles b{min-width:24px;font-size:13px;padding:1px 2px}.sis-hsplit-sp .sis-tiles small{font-size:9px}.sis-hsplit-sp .sis-tiles i{padding-bottom:14px}',
-    '.sis-sec.sis-ev{max-width:none;margin:0 0 8px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}.sis-sp .sis-sec.sis-ev{padding:0 12px}.sis-evwrap .sis-evsub{text-align:center;margin:-6px 0 14px;font-size:12px;color:var(--sis-mu)}.sis-evwrap .sis-tabs{justify-content:center}',
+    '.sis-sec.sis-ev{max-width:none;margin:0 0 8px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}.sis-sp .sis-sec.sis-ev{padding:0 12px}.sis-evwrap .sis-evsub{text-align:center;margin:-6px 0 14px;font-size:12px;color:var(--sis-mu)}.sis-evwrap .sis-tabs{justify-content:center;flex-wrap:wrap}.sis-sp .sis-evwrap .sis-tabs{flex-wrap:nowrap;justify-content:flex-start}',
     '.sis-perk3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 16px}.sis-perk3>div{position:relative;padding:12px 4px 10px;border-radius:14px;background:linear-gradient(180deg,#f0fbf4,#fff);border:1.5px solid #bfe9cf;text-align:center}',
     '.sis-perk3 small{display:block;font-size:10.5px;color:#4d6b57;font-weight:700;line-height:1.3;min-height:2.6em}.sis-perk3 b{display:block;margin-top:4px;font-size:20px;line-height:1.15;font-weight:900;color:#06a54b;letter-spacing:-.01em}.sis-perk3 b i{display:block;font-style:normal;font-size:12px;color:#1f7a45}',
     '.sis-perk3>div:nth-child(2) b,.sis-perk3>div:nth-child(3) b{font-size:15px;padding-top:4px}',
@@ -1634,6 +1634,7 @@
       function show(i) {
         cur = i;
         [].slice.call(el.querySelectorAll('.sis-tabs button')).forEach(function (b) { b.setAttribute('aria-selected', String(+b.getAttribute('data-g') === i)); });
+        var tb = el.querySelector('.sis-tabs'), sb = el.querySelector('.sis-tabs button[data-g="' + i + '"]'); if (tb && sb && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = sb.offsetLeft - tb.offsetLeft - (tb.clientWidth - sb.offsetWidth) / 2; // スマホ（横スワイプ）では選んだタブを見える位置へ
         el.querySelector('#sis-rank-grid').innerHTML = '<div class="sis-skel"></div>'.repeat(5); // 切り替えた瞬間に前のタブの商品を消す（読み込み中に別ジャンルの商品が見えないように）
         var codes = genres[i].items.slice(0, 14); // 売り切れで外れる分の予備を入れて14件
         function pick(code) { // その色・サイズが売り切れなら、同じ商品のほかの色・サイズ（売れた順）を出す。全部売り切れなら出さない
