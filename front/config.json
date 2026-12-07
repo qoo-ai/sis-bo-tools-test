@@ -1,7 +1,7 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.7.2",
+  "version": "1.7.3",
   "lowStockMax": 3,
   "stockSource": "page",
   "stockCommentLimit": 1,

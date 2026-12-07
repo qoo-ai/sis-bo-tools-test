@@ -1634,6 +1634,7 @@
       function show(i) {
         cur = i;
         [].slice.call(el.querySelectorAll('.sis-tabs button')).forEach(function (b) { b.setAttribute('aria-selected', String(+b.getAttribute('data-g') === i)); });
+        el.querySelector('#sis-rank-grid').innerHTML = '<div class="sis-skel"></div>'.repeat(5); // 切り替えた瞬間に前のタブの商品を消す（読み込み中に別ジャンルの商品が見えないように）
         var codes = genres[i].items.slice(0, 14); // 売り切れで外れる分の予備を入れて14件
         Promise.all(codes.map(goodsFast)).then(function (arr) {
           if (cur !== i) return;
