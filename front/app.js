@@ -137,7 +137,7 @@
   if (MID) ls('mid', MID); else MID = ls('mid');
   /* 関係者の会員（テスト用のダミー会員など）：ログインすると、その端末は「関係者（GA4に送らない）＋全施策でA群」に固定（2026-12-08）。
      config には会員IDそのものではなく、会員IDから作った番号だけを書く */
-  if (MID && (C.staffMembers || []).indexOf(hash('sis-staff:' + MID).toString(36)) >= 0) { STAFF = true; try { localStorage.setItem('sis_p', '1'); localStorage.setItem('sis_abfix', 'all:A'); } catch (e) {} }
+  if (MID && (C.staffMembers || []).indexOf(hash('sis-staff:' + MID).toString(36)) >= 0) { STAFF = true; try { localStorage.setItem('sis_p', '1'); if (!/^all:/.test(localStorage.getItem('sis_abfix') || '')) localStorage.setItem('sis_abfix', 'all:A'); } catch (e) {} } // ?sis_me=B を開いた端末は、B群の確認用にB群のまま
   function upName(g, k) { return ('sis_' + k + '_' + g).toLowerCase().slice(0, 24); } // GA4のユーザープロパティ名（例 sis_ab_lowstock・sis_seen_lowstock）
   function unitOf(t) { return t && t.unit === 'member' && MID ? 'm' : 'd'; }
   function abKey(g, t) { return (unitOf(t) === 'm' ? MID : vid) + ':f:' + g + (t && t.seed != null ? ':' + t.seed : ''); } // 例 会員ID:f:lowStock:612（612＝事前に客層をそろえた番号）
