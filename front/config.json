@@ -11,7 +11,8 @@
     "_readme": "貴社の公開サイト（本番）で動かすものだけ。ここに無い施策は本番では動かない。全停止は本番のuser.js・user_sb.jsのローダー1行を消す（2026-11-30）。2026-12-08：在庫わずかバッジのA/Bは終了し全員に出さない。02 売れ筋ランキングのA/Bを開始",
     "hosts": [
       "drugstores-shop.com",
-      "www.drugstores-shop.com"
+      "www.drugstores-shop.com",
+      "shop.seesplanning.mercart-stg.net"
     ],
     "features": [
       "ranking",
@@ -46,7 +47,7 @@
     "stockNoSoldMaxHours": 3,
     "stockSource": "page",
     "stockCommentLimit": 1,
-    "rankUrl": "https://script.google.com/macros/s/AKfycbw22gUrLGNhYSUHlPDHbxY3XimkzFiBPyAKyPb4BMM-dMJawPLy4WbiT0rGjYRz63r60g/exec",
+    "rankUrl": "https://script.google.com/macros/s/AKfycbw22gUrLGNhYSUHlPDHbxY3XimkzFiBPyAKyPb4BMM-dMJawPLy4WbiT0rGjYRz63r60g/exec?v=2",
     "rankMaxAgeHours": 48,
     "staffMembers": [
       "l0lb3x"
@@ -54,9 +55,25 @@
     "_staffMembers": "関係者の会員（テスト用のダミー会員 SIS テスト）。会員IDから作った番号だけを書く。ログインすると全施策A群・GA4に送らない",
     "rankTabs": [
       "総合",
+      "急上昇",
       "トップス",
       "ボトムス",
-      "服飾雑貨"
+      "服飾雑貨",
+      "アウター",
+      "カットソー",
+      "タンクトップ",
+      "インナー",
+      "ニット",
+      "パーカー",
+      "チュニック",
+      "ワンピース",
+      "シャツ・ブラウス",
+      "カーディガン",
+      "パンツ",
+      "スカート",
+      "レギンス",
+      "ソックス",
+      "バッグ/ポーチ"
     ]
   },
   "shop": {
