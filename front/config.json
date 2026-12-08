@@ -1,7 +1,7 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.9.1",
+  "version": "1.9.2",
   "lowStockMax": 3,
   "stockSource": "page",
   "stockCommentLimit": 1,
@@ -47,6 +47,8 @@
     "stockSource": "page",
     "stockCommentLimit": 1,
     "rankUrl": "https://script.google.com/macros/s/AKfycbw22gUrLGNhYSUHlPDHbxY3XimkzFiBPyAKyPb4BMM-dMJawPLy4WbiT0rGjYRz63r60g/exec?v=3",
+    "rankCdnUrl": "https://cdn.jsdelivr.net/gh/qoo-ai/sis-rank-data@main/rank.json",
+    "_rankCdnUrl": "順位データの配信用コピー（Apps Script が自動で上書き・公開情報のみ）。先にこちらを読み、読めない・古いときは rankUrl から読む",
     "rankMaxAgeHours": 48,
     "staffMembers": [
       "l0lb3x"

@@ -24,7 +24,7 @@
   var STG = /mercart-stg/.test(L.hostname);
   var PROD = !!(C.prod && (C.prod.hosts || []).indexOf(L.hostname) >= 0);
   if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
-    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit', 'rankUrl', 'rankMaxAgeHours', 'staffMembers', 'rankTabs'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
+    ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit', 'rankUrl', 'rankCdnUrl', 'rankMaxAgeHours', 'staffMembers', 'rankTabs'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
   /* 本番ではURLの画面確認用パラメータ（sis_stock・sis_show など）を読まない。外部から作ったリンクで表示を変えられないようにする（2026-12-01）。関係者の端末固定 sis_me だけ残す */
   if (PROD) { var keepQ = new URLSearchParams(); if (Q.has('sis_me')) keepQ.set('sis_me', Q.get('sis_me')); Q = keepQ; }
   function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
@@ -1556,7 +1556,12 @@
   function rankFeed() {
     if (rankP) return rankP;
     var c = ls('rank'); if (c && c.u !== C.rankUrl) c = null; // 読み先が変わったら、前に保存したデータは使わない
-    function load() { return fetch(C.rankUrl, { cache: 'no-store', credentials: 'omit' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
+    function get1(u, ms) { var ac = window.AbortController ? new AbortController() : null, tm = ac && ms ? setTimeout(function () { ac.abort(); }, ms) : 0; return fetch(u, { cache: 'no-store', credentials: 'omit', signal: ac ? ac.signal : undefined }).then(function (r) { clearTimeout(tm); if (!r.ok) throw 0; return r.json(); }); }
+    function gas() { return get1(C.rankUrl, 0); }
+    function load() { // 配信用のコピー（jsDelivr・速い）を先に読む。読めない・形が違う・古いときは、元の配信元（Apps Script）から読む
+      if (!C.rankCdnUrl || !/^https:\/\/cdn\.jsdelivr\.net\/gh\/qoo-ai\/sis-rank-data@main\/rank\.json$/.test(C.rankCdnUrl)) return gas();
+      return get1(C.rankCdnUrl, 2500).then(function (d) { return rankOk(d) && Date.now() - new Date(String(d.at).slice(0, 16).replace(' ', 'T') + ':00+09:00') < 6 * 3600e3 ? d : gas(); }, gas);
+    }
     if (c && rankOk(c.d)) { // 前に読んだデータがあれば、すぐそれで出す。20分（rankCacheMin）より古ければ、裏で読み直して次の表示から使う
       if (Date.now() - c.t > (C.rankCacheMin || 20) * 60e3) setTimeout(function () { load().then(function (d) { if (rankOk(d)) ls('rank', { u: C.rankUrl, t: Date.now(), d: d }); }).catch(function () {}); }, 1500);
       return (rankP = Promise.resolve(rankOk(c.d)));
