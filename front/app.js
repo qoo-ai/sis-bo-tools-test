@@ -1535,7 +1535,7 @@
   };
   /* 週間の売れ筋（ジャンル別TOP10）。Amazonの「ベストセラー1位（カテゴリ）」と同じ見せ方で、商品ページ・一覧にも順位を出す */
   /* 順位データ（2026-12-08〜）：GA4の「アイテムの購入数」から毎朝作る（読み取り専用のApps Script・config の rankUrl）。BO・PCは使わない。
-     受け取るのはJSONだけで、実行はしない。形が違う・古い（rankMaxAgeHours 時間より前）データは使わず、そのときは両方の群で表示も記録もしない。端末に20分保存（rankCacheMin） */
+     受け取るのはJSONだけで、実行はしない。形が違う・古い（rankMaxAgeHours 時間より前）データは使わず、そのときは両方の群で表示も記録もしない。前に読んだデータはすぐ使い、20分（rankCacheMin）より古ければ裏で読み直す */
   var rankP = null;
   function rankOk(d) {
     if (!d || !Array.isArray(d.genres) || !d.at) return null;
@@ -1545,13 +1545,23 @@
     var gs = d.genres.slice(0, 20).filter(function (g) { return g && tabs.indexOf(g.name) >= 0 && Array.isArray(g.items); })
       .map(function (g) { return { name: g.name, items: g.items.filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 300) }; }); // 全商品の一覧（もっと見る）用に1タブ300件まで
     var alt = {}; if (d.alt && typeof d.alt === 'object') Object.keys(d.alt).slice(0, 1500).forEach(function (k) { if (/^[0-9A-Za-z-]{3,30}$/.test(k) && Array.isArray(d.alt[k])) alt[k] = d.alt[k].filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 8); }); // いちばん売れた色・サイズが売り切れのときに代わりに出す色・サイズ（同じ商品のサイズ違い・色違い）
-    return gs.length ? { alt: alt, genres: gs, period: /^[0-9\/〜]{3,13}$/.test(d.period || '') ? d.period : '', days: Math.min(31, Math.max(1, +d.days || 14)), at: String(d.at).slice(0, 16) } : null;
+    var info = {}; if (d.info && typeof d.info === 'object') Object.keys(d.info).slice(0, 1500).forEach(function (k) { var x = d.info[k]; // 配信元で先に読んだ商品名・写真・価格・在庫（商品ページを1件ずつ読まずにすぐ出すため）
+      if (!/^[0-9A-Za-z-]{3,30}$/.test(k) || !Array.isArray(x) || typeof x[0] !== 'string' || typeof x[1] !== 'string') return;
+      var img = /^\/img\/[^\s"'<>]+$/.test(x[1]) ? 'https://drugstores-shop.com' + x[1] : /^https:\/\/(www\.)?drugstores-shop\.com\/[^\s"'<>]+$/.test(x[1]) ? x[1] : ''; // 写真は貴社サイトのものだけ
+      var st = String(x[4] || '').slice(0, 8), n = /^\d+$/.test(st) ? +st : null;
+      info[k] = { code: k, href: '/shop/g/g' + k + '/', name: x[0].slice(0, 120), img: img, price: +x[2] || 0, orig: +x[3] || 0, stock: st, soldout: n !== null ? n <= 0 : /×|在庫なし|売り切れ/.test(st), low: n !== null ? n <= 1 : /△/.test(st) }; // 残り1点以下は、表示したあと裏で今の在庫を確かめる
+    });
+    return gs.length ? { alt: alt, info: info, genres: gs, period: /^[0-9\/〜]{3,13}$/.test(d.period || '') ? d.period : '', days: Math.min(31, Math.max(1, +d.days || 14)), at: String(d.at).slice(0, 16) } : null;
   }
   function rankFeed() {
     if (rankP) return rankP;
     var c = ls('rank'); if (c && c.u !== C.rankUrl) c = null; // 読み先が変わったら、前に保存したデータは使わない
-    if (c && Date.now() - c.t < (C.rankCacheMin || 20) * 60e3 && rankOk(c.d)) return (rankP = Promise.resolve(rankOk(c.d)));
-    return (rankP = fetch(C.rankUrl, { cache: 'no-store', credentials: 'omit' }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+    function load() { return fetch(C.rankUrl, { cache: 'no-store', credentials: 'omit' }).then(function (r) { if (!r.ok) throw 0; return r.json(); }); }
+    if (c && rankOk(c.d)) { // 前に読んだデータがあれば、すぐそれで出す。20分（rankCacheMin）より古ければ、裏で読み直して次の表示から使う
+      if (Date.now() - c.t > (C.rankCacheMin || 20) * 60e3) setTimeout(function () { load().then(function (d) { if (rankOk(d)) ls('rank', { u: C.rankUrl, t: Date.now(), d: d }); }).catch(function () {}); }, 1500);
+      return (rankP = Promise.resolve(rankOk(c.d)));
+    }
+    return (rankP = load()
       .then(function (d) { var w = rankOk(d); if (w) ls('rank', { u: C.rankUrl, t: Date.now(), d: d }); return w || (c && rankOk(c.d)) || null; })
       .catch(function () { return (c && rankOk(c.d)) || null; }));
   }
@@ -1621,9 +1631,18 @@
     var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { io.disconnect(); fn(); } }, { rootMargin: margin });
     io.observe(el);
   }
+  function rankSkel(names) { return '<div class="sis-tabs" role="tablist">' + names.map(function (n, i) { return '<button type="button" role="tab" aria-selected="' + (i === 0) + '" disabled>' + esc(n) + '</button>'; }).join('') + '</div><div class="sis-grid sis-g5">' + '<div class="sis-skel"></div>'.repeat(SP ? 3 : 5) + '</div>'; }
+  function rankInfo(w, code) { // 配信元の情報で出せる色・サイズ（売り切れなら同じ商品の別の色・サイズ）。情報がなければ null
+    var list = [code].concat((w.alt || {})[code] || []);
+    for (var j = 0; j < list.length; j++) { var g = (w.info || {})[list[j]]; if (g && g.price && !g.soldout) return g; }
+    return null;
+  }
   FX.ranking = function () {
     if (PAGE !== 'top') return Promise.resolve(false); // トップだけ
+    var t0 = (C.abFeatures || {}).ranking, pre = null;
+    if (C.rankUrl && !(t0 && t0.gate && (SIS.abf || {}).ranking === 'B')) { var cn = ls('rank'), nm = (cn && cn.u === C.rankUrl && rankOk(cn.d)); pre = evSection('ranking', '売れ筋ランキング', '', rankSkel(nm ? nm.genres.filter(function (g) { return g.items.length >= 3; }).map(function (g) { return g.name; }) : (C.rankTabs || []).slice(0, 7))); } // 出す側は、データが届く前に枠と仮表示をすぐ出す（空白の時間をなくす）
     return weekly().then(function (w) {
+      if (pre && pre.parentNode) pre.remove();
       if (!w) { SIS.active.ranking = 'データなし'; if (PROD) return false; return gate('ranking') ? false : legacyRanking(); } // データがないときは両方の群で何もしない
       var genres = (w.genres || []).filter(function (g) { return (g.items || []).length >= 3; }); if (!genres.length) return false;
       var t = (C.abFeatures || {}).ranking, hold = !!(t && t.gate && (SIS.abf || {}).ranking === 'B');
@@ -1637,23 +1656,33 @@
         cur = i;
         [].slice.call(el.querySelectorAll('.sis-tabs button')).forEach(function (b) { b.setAttribute('aria-selected', String(+b.getAttribute('data-g') === i)); });
         var tb = el.querySelector('.sis-tabs'), sb = el.querySelector('.sis-tabs button[data-g="' + i + '"]'); if (tb && sb && tb.scrollWidth > tb.clientWidth) tb.scrollLeft = sb.offsetLeft - tb.offsetLeft - (tb.clientWidth - sb.offsetWidth) / 2; // スマホ（横スワイプ）では選んだタブを見える位置へ
-        el.querySelector('#sis-rank-grid').innerHTML = '<div class="sis-skel"></div>'.repeat(5); // 切り替えた瞬間に前のタブの商品を消す（読み込み中に別ジャンルの商品が見えないように）
+        el.querySelector('#sis-rank-grid').innerHTML = '<div class="sis-skel"></div>'.repeat(5); // 切り替えた瞬間に前のタブの商品を消す（読み込み中に別ジャンルの商品が見えないように。情報があればすぐ上書きされる）
         var codes = genres[i].items.slice(0, 14); // 売り切れで外れる分の予備を入れて14件
+        function paint(rows) { el.querySelector('#sis-rank-grid').innerHTML = rows.map(function (g, k) { return card(g, { badge: '' }).replace('<div class="sis-im">', '<div class="sis-im"><span class="sis-rk' + (k === 0 ? ' r1' : '') + '">' + (k + 1) + '位</span>'); }).join(''); }
+        var fast = w.info && Object.keys(w.info).length ? uniqProduct(codes.map(function (c) { return rankInfo(w, c); }).filter(Boolean)).slice(0, 10) : [];
+        if (fast.length) { // 配信元の情報ですぐ出す。残りわずかだった商品だけ、裏で今の在庫を確かめ、売り切れていたら出し直す
+          paint(fast);
+          var lows = fast.filter(function (g) { return g.low; });
+          if (!lows.length) return;
+          return Promise.all(lows.map(function (g) { return goodsFast(g.code); })).then(function (arr) { if (cur !== i || !arr.some(function (g) { return !g || g.soldout || !g.price; })) return; slow(); });
+        }
+        slow();
+        function slow() {
         function pick(code) { // その色・サイズが売り切れなら、同じ商品のほかの色・サイズ（売れた順）を出す。全部売り切れなら出さない
           var list = [code].concat((w.alt || {})[code] || []);
           return list.reduce(function (pr, c) { return pr.then(function (g) { return g && g.price && !g.soldout ? g : goodsFast(c); }); }, Promise.resolve(null));
         }
         Promise.all(codes.map(pick)).then(function (arr) {
           if (cur !== i) return;
-          var rows = uniqProduct(arr.filter(function (g) { return g && g.price && !g.soldout; })).slice(0, 10); // 同じ商品の色・サイズ違いは1つにまとめる
-          el.querySelector('#sis-rank-grid').innerHTML = rows.map(function (g, k) { return card(g, { badge: '' }).replace('<div class="sis-im">', '<div class="sis-im"><span class="sis-rk' + (k === 0 ? ' r1' : '') + '">' + (k + 1) + '位</span>'); }).join('');
+          paint(uniqProduct(arr.filter(function (g) { return g && g.price && !g.soldout; })).slice(0, 10)); // 同じ商品の色・サイズ違いは1つにまとめる
         });
+        }
       }
       el.querySelectorAll('.sis-tabs button').forEach(function (b) { b.onclick = function () { var i = +b.getAttribute('data-g'); show(i); track('ranking', 'tab', { sis_label: genres[i].name }); }; });
       el.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a.sis-card'); if (a) track('ranking', 'click', { sis_label: a.getAttribute('data-sis-goods') || '' }); });
       el.querySelector('#sis-rank-more').onclick = function () { rankAll(w, genres, Math.max(cur, 0)); track('ranking', 'more', { sis_label: genres[Math.max(cur, 0)].name }); };
       if (L.hash === '#sis-ranking') rankAll(w, genres, 0); // 一覧を開いたまま再読み込み・共有されたとき
-      whenNear(el, '600px', function () { show(0); }); // 画面に近づいてから読む（下まで見ない人の分は読まない）
+      if (w.info && Object.keys(w.info).length) show(0); else whenNear(el, '600px', function () { show(0); }); // 情報があればすぐ出す（商品ページを読まない）。なければ画面に近づいてから読む
       whenNear(el, '0px', function () { gate('ranking'); });  // 比べる対象＝ランキングの位置まで来た人
       return true;
     });
@@ -1674,7 +1703,7 @@
     }
     function onPop() { close(true); }
     window.addEventListener('popstate', onPop);
-    function pick(code) { var list = [code].concat((w.alt || {})[code] || []); return list.reduce(function (pr, c) { return pr.then(function (g) { return g && g.price && !g.soldout ? g : goodsFast(c); }); }, Promise.resolve(null)); }
+    function pick(code) { var gi = rankInfo(w, code); if (gi) return Promise.resolve(gi); if (w.info && Object.keys(w.info).length) return Promise.resolve(null); var list = [code].concat((w.alt || {})[code] || []); return list.reduce(function (pr, c) { return pr.then(function (g) { return g && g.price && !g.soldout ? g : goodsFast(c); }); }, Promise.resolve(null)); } // 配信元の情報があればそれだけで出す
     function more() {
       if (busy || cur < 0) return; var items = genres[cur].items, i = cur;
       if (pos >= items.length) { end.textContent = rank ? '' : '表示できる商品がありません'; return; }
