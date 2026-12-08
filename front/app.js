@@ -430,6 +430,8 @@
     '.sis-tabs{display:flex;gap:6px;margin:0 0 12px;overflow-x:auto;scrollbar-width:none}.sis-tabs button{flex:none;min-height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--sis-ln);background:#fff;color:var(--sis-ink);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}',
     '.sis-tabs button[aria-selected="true"]{background:var(--sis-p);border-color:var(--sis-p);color:#fff}',
     '.sis-grid.sis-g5{grid-template-columns:repeat(5,1fr)}',
+    '.sis-rkmore{text-align:center;margin:14px 0 4px}.sis-rkall{position:fixed;inset:0;z-index:2147482000;background:#fff;overflow-y:auto;-webkit-overflow-scrolling:touch}.sis-rkall-in{max-width:1000px;margin:0 auto;padding:0 16px 40px}.sis-rkall-hd{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:center;height:52px;background:#fff;border-bottom:1px solid var(--sis-ln);margin:0 -16px 12px}.sis-rkall-hd b{font-size:16px}.sis-rkall-x{position:absolute;right:8px;top:6px;width:40px;height:40px;border:0;background:none;font-size:26px;line-height:1;color:var(--sis-ink);cursor:pointer}.sis-rkall .sis-tabs{justify-content:center;flex-wrap:wrap}.sis-rkall-end{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:14px;text-align:center;color:var(--sis-mu);font-size:13px}',
+    '.sis-sp .sis-rkall .sis-grid{display:grid;grid-template-columns:repeat(2,1fr);overflow:visible;margin:0;padding:0}.sis-sp .sis-rkall .sis-tabs{flex-wrap:nowrap;justify-content:flex-start}.sis-sp .sis-rkall-end{grid-template-columns:repeat(2,1fr)}.sis-sp .sis-rkall-in{padding:0 12px 32px}.sis-sp .sis-rkall-hd{margin:0 -12px 10px}',
     '.sis-rk{position:absolute;left:0;top:0;padding:3px 10px 3px 8px;background:var(--sis-c);color:#fff;font-weight:800;font-size:13px;border-radius:14px 0 10px 0}.sis-rk.r1{background:#E8613F}',
     '.sis-rk~.sis-bd{top:34px}',
     '.sis-best{display:inline-flex;align-items:center;gap:4px;margin:4px 0;padding:2px 8px;border-radius:4px;background:var(--sis-c);color:#fff;font-size:12px;font-weight:800;line-height:1.5}.sis-best span{font-weight:500}',
@@ -1533,7 +1535,7 @@
   };
   /* 週間の売れ筋（ジャンル別TOP10）。Amazonの「ベストセラー1位（カテゴリ）」と同じ見せ方で、商品ページ・一覧にも順位を出す */
   /* 順位データ（2026-12-08〜）：GA4の「アイテムの購入数」から毎朝作る（読み取り専用のApps Script・config の rankUrl）。BO・PCは使わない。
-     受け取るのはJSONだけで、実行はしない。形が違う・古い（rankMaxAgeHours 時間より前）データは使わず、そのときは両方の群で表示も記録もしない。端末に3時間保存 */
+     受け取るのはJSONだけで、実行はしない。形が違う・古い（rankMaxAgeHours 時間より前）データは使わず、そのときは両方の群で表示も記録もしない。端末に20分保存（rankCacheMin） */
   var rankP = null;
   function rankOk(d) {
     if (!d || !Array.isArray(d.genres) || !d.at) return null;
@@ -1541,14 +1543,14 @@
     if (isNaN(at) || Date.now() - at > (C.rankMaxAgeHours || 48) * 3600e3) return null;
     var tabs = C.rankTabs || ['総合', 'トップス', 'ボトムス', '服飾雑貨']; // タブ名は決まった名前だけ（配信元が書き換えられても、任意の文字は画面に出ない）
     var gs = d.genres.slice(0, 20).filter(function (g) { return g && tabs.indexOf(g.name) >= 0 && Array.isArray(g.items); })
-      .map(function (g) { return { name: g.name, items: g.items.filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 30) }; });
-    var alt = {}; if (d.alt && typeof d.alt === 'object') Object.keys(d.alt).slice(0, 200).forEach(function (k) { if (/^[0-9A-Za-z-]{3,30}$/.test(k) && Array.isArray(d.alt[k])) alt[k] = d.alt[k].filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 8); }); // いちばん売れた色・サイズが売り切れのときに代わりに出す色・サイズ（同じ商品のサイズ違い・色違い）
+      .map(function (g) { return { name: g.name, items: g.items.filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 300) }; }); // 全商品の一覧（もっと見る）用に1タブ300件まで
+    var alt = {}; if (d.alt && typeof d.alt === 'object') Object.keys(d.alt).slice(0, 1500).forEach(function (k) { if (/^[0-9A-Za-z-]{3,30}$/.test(k) && Array.isArray(d.alt[k])) alt[k] = d.alt[k].filter(function (c) { return typeof c === 'string' && /^[0-9A-Za-z-]{3,30}$/.test(c); }).slice(0, 8); }); // いちばん売れた色・サイズが売り切れのときに代わりに出す色・サイズ（同じ商品のサイズ違い・色違い）
     return gs.length ? { alt: alt, genres: gs, period: /^[0-9\/〜]{3,13}$/.test(d.period || '') ? d.period : '', days: Math.min(31, Math.max(1, +d.days || 14)), at: String(d.at).slice(0, 16) } : null;
   }
   function rankFeed() {
     if (rankP) return rankP;
     var c = ls('rank'); if (c && c.u !== C.rankUrl) c = null; // 読み先が変わったら、前に保存したデータは使わない
-    if (c && Date.now() - c.t < 3 * 3600e3 && rankOk(c.d)) return (rankP = Promise.resolve(rankOk(c.d)));
+    if (c && Date.now() - c.t < (C.rankCacheMin || 20) * 60e3 && rankOk(c.d)) return (rankP = Promise.resolve(rankOk(c.d)));
     return (rankP = fetch(C.rankUrl, { cache: 'no-store', credentials: 'omit' }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (d) { var w = rankOk(d); if (w) ls('rank', { u: C.rankUrl, t: Date.now(), d: d }); return w || (c && rankOk(c.d)) || null; })
       .catch(function () { return (c && rankOk(c.d)) || null; }));
@@ -1629,7 +1631,7 @@
         var mk = evPlace(h('<div class="sis-root" id="sis-sec-ranking" aria-hidden="true" style="height:1px"></div>'));
         whenNear(mk, '0px', function () { gate('ranking'); }); SIS.active.ranking = '出さない側（目印のみ）'; return false;
       }
-      var el = evSection('ranking', '売れ筋ランキング', '', '<div class="sis-tabs" role="tablist">' + genres.map(function (g, i) { return '<button type="button" role="tab" aria-selected="' + (i === 0) + '" data-g="' + i + '">' + esc(g.name) + '</button>'; }).join('') + '</div><div class="sis-grid sis-g5" id="sis-rank-grid">' + '<div class="sis-skel"></div>'.repeat(5) + '</div>');
+      var el = evSection('ranking', '売れ筋ランキング', '', '<div class="sis-tabs" role="tablist">' + genres.map(function (g, i) { return '<button type="button" role="tab" aria-selected="' + (i === 0) + '" data-g="' + i + '">' + esc(g.name) + '</button>'; }).join('') + '</div><div class="sis-grid sis-g5" id="sis-rank-grid">' + '<div class="sis-skel"></div>'.repeat(5) + '</div><div class="sis-rkmore"><button type="button" class="sis-btn sis-ghost sis-sm" id="sis-rank-more">もっと見る</button></div>');
       var cur = -1;
       function show(i) {
         cur = i;
@@ -1649,11 +1651,55 @@
       }
       el.querySelectorAll('.sis-tabs button').forEach(function (b) { b.onclick = function () { var i = +b.getAttribute('data-g'); show(i); track('ranking', 'tab', { sis_label: genres[i].name }); }; });
       el.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a.sis-card'); if (a) track('ranking', 'click', { sis_label: a.getAttribute('data-sis-goods') || '' }); });
+      el.querySelector('#sis-rank-more').onclick = function () { rankAll(w, genres, Math.max(cur, 0)); track('ranking', 'more', { sis_label: genres[Math.max(cur, 0)].name }); };
+      if (L.hash === '#sis-ranking') rankAll(w, genres, 0); // 一覧を開いたまま再読み込み・共有されたとき
       whenNear(el, '600px', function () { show(0); }); // 画面に近づいてから読む（下まで見ない人の分は読まない）
       whenNear(el, '0px', function () { gate('ranking'); });  // 比べる対象＝ランキングの位置まで来た人
       return true;
     });
   };
+  /* 13a. 売れ筋ランキングの一覧（「もっと見る」）：各タブの全商品を順位どおりに出す。トップの10位までと同じ並び（売り切れは同じ商品の別の色・サイズ、なければ外して繰り上げ）。
+     20件ずつ、下までスクロールしたら次を読む。ブラウザの「戻る」で閉じる */
+  function rankAll(w, genres, start) {
+    if (D.getElementById('sis-rkall')) return;
+    var ov = h('<div class="sis-root sis-rkall" id="sis-rkall" role="dialog" aria-modal="true" aria-label="売れ筋ランキング"><div class="sis-rkall-in"><div class="sis-rkall-hd"><b>売れ筋ランキング</b><button type="button" class="sis-rkall-x" aria-label="閉じる">×</button></div>' +
+      '<div class="sis-tabs" role="tablist">' + genres.map(function (g, i) { return '<button type="button" role="tab" aria-selected="' + (i === start) + '" data-g="' + i + '">' + esc(g.name) + '</button>'; }).join('') + '</div>' +
+      '<div class="sis-grid sis-g5" id="sis-rkall-grid"></div><div class="sis-rkall-end" id="sis-rkall-end"></div></div></div>');
+    D.body.appendChild(ov); var html0 = D.documentElement.style.overflow; D.documentElement.style.overflow = 'hidden';
+    var pushed = false; try { if (L.hash !== '#sis-ranking') { history.pushState({ sisRk: 1 }, '', '#sis-ranking'); pushed = true; } } catch (e) {}
+    var cur = -1, pos = 0, rank = 0, seen = {}, busy = false, io = null, grid = ov.querySelector('#sis-rkall-grid'), end = ov.querySelector('#sis-rkall-end');
+    function close(fromPop) {
+      if (io) io.disconnect(); window.removeEventListener('popstate', onPop); ov.remove(); D.documentElement.style.overflow = html0;
+      if (!fromPop) { if (pushed) history.back(); else try { history.replaceState(null, '', L.pathname + L.search); } catch (e) {} }
+    }
+    function onPop() { close(true); }
+    window.addEventListener('popstate', onPop);
+    function pick(code) { var list = [code].concat((w.alt || {})[code] || []); return list.reduce(function (pr, c) { return pr.then(function (g) { return g && g.price && !g.soldout ? g : goodsFast(c); }); }, Promise.resolve(null)); }
+    function more() {
+      if (busy || cur < 0) return; var items = genres[cur].items, i = cur;
+      if (pos >= items.length) { end.textContent = rank ? '' : '表示できる商品がありません'; return; }
+      busy = true; end.innerHTML = '<div class="sis-skel"></div>'.repeat(SP ? 2 : 5);
+      var codes = items.slice(pos, pos + 20); pos += codes.length;
+      Promise.all(codes.map(pick)).then(function (arr) {
+        busy = false; if (cur !== i) return;
+        var add = arr.filter(function (g) { if (!g || !g.price || g.soldout) return false; var k = pkey(g.code), nm = 'n:' + (g.name || '').split(/[（(￥¥]/)[0].replace(/\s+/g, ' ').trim(); if (seen[k] || seen[nm]) return false; seen[k] = seen[nm] = 1; return true; });
+        grid.insertAdjacentHTML('beforeend', add.map(function (g) { rank++; return card(g, { badge: '' }).replace('<div class="sis-im">', '<div class="sis-im"><span class="sis-rk' + (rank === 1 ? ' r1' : '') + '">' + rank + '位</span>'); }).join(''));
+        end.innerHTML = ''; if (pos >= items.length) { end.textContent = rank ? '' : '表示できる商品がありません'; return; }
+        var r = end.getBoundingClientRect(); if (r.top < ov.clientHeight + 400) more(); // まだ画面の下まで埋まっていなければ続けて読む
+      });
+    }
+    function show(i) {
+      cur = i; pos = 0; rank = 0; seen = {}; grid.innerHTML = ''; ov.querySelector('.sis-rkall-in').scrollTop = 0; ov.scrollTop = 0;
+      [].slice.call(ov.querySelectorAll('.sis-tabs button')).forEach(function (b) { b.setAttribute('aria-selected', String(+b.getAttribute('data-g') === i)); });
+      more();
+    }
+    ov.querySelector('.sis-rkall-x').onclick = function () { close(false); };
+    ov.querySelectorAll('.sis-tabs button').forEach(function (b) { b.onclick = function () { var i = +b.getAttribute('data-g'); show(i); track('ranking', 'tab', { sis_label: genres[i].name, sis_value: 'all' }); }; });
+    ov.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a.sis-card'); if (a) track('ranking', 'click', { sis_label: a.getAttribute('data-sis-goods') || '', sis_value: 'all' }); });
+    if (window.IntersectionObserver) { io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) more(); }, { root: ov, rootMargin: '600px' }); io.observe(end); }
+    else ov.addEventListener('scroll', function () { if (end.getBoundingClientRect().top < ov.clientHeight + 600) more(); });
+    show(start || 0);
+  }
   /* 13b. 判定指標：ランキングの位置まで来た人が、その訪問で掲載商品（各タブ10位まで）をカートに入れたか。両方の群で同じように記録する */
   FX.rankAdd = function () {
     if (PAGE !== 'goods' || !ss('abSeen_ranking')) return;
