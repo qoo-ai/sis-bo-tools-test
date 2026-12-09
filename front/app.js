@@ -1,4 +1,4 @@
-/* SIS front app — drug store's 店舗画面の売上施策（19本）
+/* SIS front app — drug store's 店舗画面の売上施策（19本）＋一覧の並び順（listSort）
    所有：SIS（qoo-ai）。設定は config.json、データは data/。表示する数字・期限・在庫はすべて実データのみ。
    ・プレビュー用パラメータ（関係者のみ）
      sis_show=<施策id>   その施策をその場で出す（welcome / exit / kuji / cart / coupon）
@@ -26,6 +26,14 @@
   if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
     ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
   function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
+  /* 一覧を「発売日の新しい順」で開く（listSort・2026-12-09 関様依頼）
+     ブランド（/shop/r/）・カテゴリ（/shop/c/）は、メルカートの初期表示が商品の「並び順」番号（アイテムの種類ごと）順で、古い商品が先に出る。
+     BOに初期の並び順を変える設定がないため、並べ替えの「発売日」（URL末尾 _srd）で開く。
+     お客様が自分で選んだ並べ替え（_sg・_ssp など）とイベントページ（/shop/e/）は触らない。この端末だけ止める：?sis_sort=off */
+  var SORT_RE = /^(\/shop\/[cr]\/[cr][0-9A-Za-z]+)(_p\d+)?\/?$/;
+  function sortPath(p) { var m = String(p).match(SORT_RE); return m ? m[1] + '_srd' + (m[2] || '') + '/' : null; }
+  var SORT_OFF = (function () { try { var v = Q.get('sis_sort'); if (v === 'off') sessionStorage.setItem('sis_sort_off', '1'); if (v === 'on') sessionStorage.removeItem('sis_sort_off'); return sessionStorage.getItem('sis_sort_off') === '1'; } catch (e) { return false; } })();
+  if (fOn('listSort') && !SORT_OFF) { var sp0 = sortPath(L.pathname); if (sp0) { L.replace(sp0 + L.search + L.hash); return; } }
   var CDN = window.SIS_CDN || '';
   var SIS = window.SIS = { loaded: true, version: C.version, ref: (window.SIS_REF || '').slice(0, 7), events: [], active: {}, show: null };
 
@@ -1240,6 +1248,14 @@
       return true;
     }).catch(function () { return false; });
   };
+  FX.listSort = function () { // ブランド・カテゴリへのリンクを「発売日の新しい順」（_srd）に書き換える。開いた後のメニュー・後から出るリンクはクリック時に書き換える
+    if (SORT_OFF) return;
+    function fix(a) { try { var u = new URL(a.getAttribute('href'), L.href); if (u.host !== L.host && !/(^|\.)drugstores-shop\.com$/.test(u.host)) return; var np = sortPath(u.pathname); if (np) { u.pathname = np; a.setAttribute('href', u.href); } } catch (e) {} }
+    var n = 0; D.querySelectorAll('a[href*="/shop/c/"], a[href*="/shop/r/"]').forEach(function (a) { var b = a.getAttribute('href'); fix(a); if (a.getAttribute('href') !== b) n++; });
+    D.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href]'); if (a) fix(a); }, true);
+    D.addEventListener('auxclick', function (e) { var a = e.target.closest && e.target.closest('a[href]'); if (a) fix(a); }, true);
+    SIS.active.listSort = '発売日順（リンク' + n + '件）';
+  };
   FX.eventOrder = function () { // トップのイベント枠（セール・新作・定番など）を、その人がよく見ている順に並べ替える
     if (PAGE !== 'top' || CB.reorderEvents === false) return;
     var box = D.getElementById('block_of_event'); if (!box) return;
@@ -1797,7 +1813,7 @@
   }
 
   /* ---------- 関係者チップ ---------- */
-  var NAMES = { welcomeSpin: 'はじめての方ルーレット（新規会員限定）', headerSplit: 'ヘッダーの分割（残り時間・コード）', orderCoupon: '購入手続きでくじのクーポンを自動入力', orderDone: '注文完了の記録', listStock: '一覧の在庫（残り◯点）', bestBadge: '商品ページの週間順位', offers: 'クーポン・まとめ割の表示', proof: '人気の実数（旅行サイト型）', proofList: '一覧の週間順位', interestTop: '気になる商品（トップ）', popup: 'ポップアップ枠', interestAlert: '気になる商品のお知らせ', eventOrder: 'イベント枠の並べ替え', exit: '離脱時ポップアップ', source: '流入元別の出し分け', coupon: '入店時クーポン', shipbar: '送料無料バー', countdown: '期限カウントダウン', kuji: 'くじ', rank: '会員ランク別UI', newRepeat: '新規／リピーター', catBanner: '閲覧カテゴリ別バナー', sizeMemo: 'サイズ記憶', modelSize: 'サイズの目安', lowStock: '在庫僅少バッジ', ranking: '売れ筋ランキング', extraOff: 'さらに◯%OFF', coord: 'コーデまとめ買い', cartReminder: 'カゴ落ち表示', crossSell: 'カート内クロスセル' };
+  var NAMES = { listSort: '一覧を発売日の新しい順で開く', welcomeSpin: 'はじめての方ルーレット（新規会員限定）', headerSplit: 'ヘッダーの分割（残り時間・コード）', orderCoupon: '購入手続きでくじのクーポンを自動入力', orderDone: '注文完了の記録', listStock: '一覧の在庫（残り◯点）', bestBadge: '商品ページの週間順位', offers: 'クーポン・まとめ割の表示', proof: '人気の実数（旅行サイト型）', proofList: '一覧の週間順位', interestTop: '気になる商品（トップ）', popup: 'ポップアップ枠', interestAlert: '気になる商品のお知らせ', eventOrder: 'イベント枠の並べ替え', exit: '離脱時ポップアップ', source: '流入元別の出し分け', coupon: '入店時クーポン', shipbar: '送料無料バー', countdown: '期限カウントダウン', kuji: 'くじ', rank: '会員ランク別UI', newRepeat: '新規／リピーター', catBanner: '閲覧カテゴリ別バナー', sizeMemo: 'サイズ記憶', modelSize: 'サイズの目安', lowStock: '在庫僅少バッジ', ranking: '売れ筋ランキング', extraOff: 'さらに◯%OFF', coord: 'コーデまとめ買い', cartReminder: 'カゴ落ち表示', crossSell: 'カート内クロスセル' };
   function chip() {
     if (Q.get('sis_chip') === '0') return;
     var c = h('<button class="sis-root sis-chip">SIS施策 ON</button>'); var panel;
@@ -1820,7 +1836,7 @@
     style();
     if (!PROD) { recordViewed(); trackInterest(); }
     else { var up = {}; Object.keys(C.abFeatures || {}).forEach(function (g) { if (g.charAt(0) !== '_' && g !== 'all') { up[upName(g, 'ab')] = abVariant(g); up[upName(g, 'unit')] = unitOf(C.abFeatures[g]); } }); ga('set', 'user_properties', up); } // 訪問者全員に群を付ける（訪問者1人あたり売上を群ごとに出すため）
-    var order = ['orderCoupon', 'orderDone', 'headerSplit', 'countdown', 'source', 'coupon', 'rank', 'shipbar', 'eventOrder', 'interestTop', 'newRepeat', 'catBanner', 'ranking', 'proofList', 'listStock', 'bestBadge', 'sizeMemo', 'modelSize', 'lowStock', 'proof', 'offers', 'extraOff', 'coord', 'crossSell', 'cartReminder', 'interestAlert', 'welcomeSpin', 'popup', 'kuji', 'exit'];
+    var order = ['listSort', 'orderCoupon', 'orderDone', 'headerSplit', 'countdown', 'source', 'coupon', 'rank', 'shipbar', 'eventOrder', 'interestTop', 'newRepeat', 'catBanner', 'ranking', 'proofList', 'listStock', 'bestBadge', 'sizeMemo', 'modelSize', 'lowStock', 'proof', 'offers', 'extraOff', 'coord', 'crossSell', 'cartReminder', 'interestAlert', 'welcomeSpin', 'popup', 'kuji', 'exit'];
     var slot = C.topSlot || {};
     if (!PROD && PAGE === 'top' && slot.mode === 'one' && !Q.get('sis_only')) { // トップの「あなた向け枠」は優先順に1つだけ出す
       var so = (slot.order || ['interestTop', 'newRepeat', 'catBanner']).filter(function (k) { return F[k] !== false && FX[k]; });
