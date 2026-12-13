@@ -265,7 +265,7 @@
     '.sis-mhd .sis-tag{position:relative;z-index:1;background:#fff;color:var(--sis-tone,var(--sis-cd))}',
     '.sis-modal h3{margin:8px 0 0;font-size:22px;line-height:1.4;color:var(--sis-ink);font-weight:800;position:relative;z-index:1}',
     '.sis-modal h3 em{font-style:normal;color:var(--sis-tone,var(--sis-cd))}',
-    '.sis-mimg img{width:100%;display:block}.sis-mhd.sis-mhd-s{padding:14px 24px 4px;background:#fff}.sis-mhd.sis-mhd-s:before,.sis-mhd.sis-mhd-s:after{display:none}.sis-mhd-s .sis-tag{background:var(--sis-tonel,var(--sis-cl))}',
+    '.sis-mimg{display:block}.sis-mimg img{width:100%;display:block}.sis-mhd.sis-mhd-s{padding:14px 24px 4px;background:#fff}.sis-mhd.sis-mhd-s:before,.sis-mhd.sis-mhd-s:after{display:none}.sis-mhd-s .sis-tag{background:var(--sis-tonel,var(--sis-cl))}',
     '.sis-mbd{padding:20px 24px 16px}.sis-mbd p{margin:8px 0;font-size:14px}',
     '.sis-x{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.9);font-size:20px;line-height:36px;color:var(--sis-mu);cursor:pointer;z-index:3;padding:0}.sis-x:hover{background:#fff;color:var(--sis-ink)}',
     '.sis-perks{list-style:none;margin:0 0 16px;padding:0;text-align:left;display:flex;flex-direction:column;gap:8px}',
@@ -681,10 +681,10 @@
     sale: function (r) {
       var dl = deadlineById(r.deadline), end = dl ? dl.end : null;
       var endTxt = end ? (end.getHours() === 0 ? (new Date(end - 1).getMonth() + 1) + '/' + new Date(end - 1).getDate() + ' 23:59' : (end.getMonth() + 1) + '/' + end.getDate() + ' ' + end.toTimeString().slice(0, 5)) : '';
-      return { html: (r.img ? '<div class="sis-mimg"><img src="' + esc(r.img) + '" alt=""></div>' : mhead('sale', 'tag', '', esc(r.title || SHOP.saleName))) + '<div class="sis-mbd">' +
+      return { html: (r.img ? '<a class="sis-mimg" href="' + esc(r.url || SHOP.salePage) + '" data-sis="go"><img src="' + esc(r.img) + '" alt=""></a>' : mhead('sale', 'tag', '', esc(r.title || SHOP.saleName))) + '<div class="sis-mbd">' +
         (endTxt ? '<p style="margin:4px 0 8px;font-weight:700">終了まで</p><p style="margin:0 0 16px">' + tiles(end) + '</p>' : '') +
         (r.text ? '<p>' + esc(r.text) + '</p>' : '') +
-        '<a class="sis-btn sis-block" href="' + esc(r.url || SHOP.salePage) + '" data-sis="go">セール会場を見る' + ic('arrow') + '</a>' +
+        '<a class="sis-btn sis-block" href="' + esc(r.url || SHOP.salePage) + '" data-sis="go">' + esc(r.btn || 'セール会場を見る') + ic('arrow') + '</a>' +
         '<button class="sis-link" data-sis-close="later">閉じる</button></div>', goal: 'click' };
     },
     coupon: function (r) {
@@ -707,7 +707,7 @@
         var c = POP[r.type](r);
         var m = modal('popup', c.html, { force: !!forced });
         if (!m) return; ls('popupAt', Date.now()); track('popup', 'show', { sis_label: r.id });
-        var go = m.querySelector('[data-sis="go"]'); if (go) go.onclick = function () { track('popup', c.goal, { sis_label: r.id }); };
+        [].forEach.call(m.querySelectorAll('[data-sis="go"]'), function (go) { go.onclick = function () { track('popup', c.goal, { sis_label: r.id }); }; });
       }, forced ? 0 : (PC.delaySec || 3) * 1000);
     }).catch(function () { SIS.popupPending = false; });
   };
