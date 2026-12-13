@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var VER = 'ポップアップ反映 v1.3 (2026-12-14)';
+  var VER = 'ポップアップ反映 v1.4 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
@@ -127,15 +127,38 @@
   function show(list) {
     LIST = list;
     var ST = { on: '<span class="ok">表示中</span>', soon: '予定', end: '<span class="mu">終了（書き出さない）</span>', ng: '<span class="ng">直してください</span>' };
-    var html = '<table><tr><th>順</th><th>画像</th><th>名前・期間</th><th>出す人・ページ・頻度</th><th>遷移先・下の一言</th><th>状態</th></tr>' + list.map(function (o) {
+    var html = '<table><tr><th>順</th><th>画像</th><th>名前・期間</th><th>出す人・ページ・頻度</th><th>遷移先・下の一言</th><th>状態</th><th>見た目</th></tr>' + list.map(function (o) {
       return '<tr><td>' + o.n + '</td><td>' + (o.img ? '<a href="' + esc(o.img) + '" target="_blank"><img src="' + esc(o.img) + '" alt="画像を開く" referrerpolicy="no-referrer" onerror="this.outerHTML=\'画像を開く\'"></a>' : '') + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br>' + (o.from ? jp(o.from) : '?') + ' 〜 ' + (o.to ? jp(o.to) : '?') + '</td>' +
-        '<td>' + esc(o.whoTxt) + '<br>' + esc(o.pageTxt) + '<br>' + esc(o.freqTxt) + '</td><td>' + esc(o.url || '') + '<br><span class="mu">' + esc(o.btnTxt) + '</span></td><td>' + ST[o.state] + (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td></tr>';
+        '<td>' + esc(o.whoTxt) + '<br>' + esc(o.pageTxt) + '<br>' + esc(o.freqTxt) + '</td><td>' + esc(o.url || '') + '<br><span class="mu">' + esc(o.btnTxt) + '</span></td><td>' + ST[o.state] + (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td><td>' + (o.img && o.state !== 'ng' ? '<button class="pv" data-n="' + o.n + '" style="margin:0;padding:4px 10px">プレビュー</button>' : '') + '</td></tr>';
     }).join('') + '</table>';
     var bad = list.filter(function (o) { return o.state === 'ng'; }).length, live = list.filter(function (o) { return o.state === 'on' || o.state === 'soon'; }).length;
     $('.list').innerHTML = html + '<div style="margin-top:6px">' + (bad ? '<span class="ng">赤い行を直して、シートをコピーし直してください</span>' : '書き出すのは ' + live + ' 件（上の行ほど優先）') + '</div>' +
       '<button class="go"' + (bad ? ' disabled' : '') + '>' + (STG ? 'stg に反映' : '本番に反映') + '</button><button class="re">貼り直す</button>';
     $('.re').onclick = ask;
+    [].forEach.call(box.querySelectorAll('.pv'), function (b) { b.onclick = function () { pv(LIST.filter(function (o) { return o.n == b.dataset.n; })[0]); }; });
     $('.go').onclick = go;
+  }
+  function pv(o) { // 店舗画面（front/app.js の .sis-pban）と同じ見た目の見本を、PCとスマホの枠に出す
+    var old = document.getElementById('sispv'); if (old) old.remove();
+    var card = function (w) {
+      return '<div style="position:relative;width:' + w + 'px;margin:0 auto">' +
+        '<span style="position:absolute;top:-46px;right:0;width:36px;height:36px;border-radius:50%;background:#fff;color:#2b2420;font-size:20px;line-height:36px;text-align:center">×</span>' +
+        '<a href="' + esc(o.url) + '" target="_blank" style="display:block;background:#fff;border-radius:14px;overflow:hidden;text-decoration:none">' +
+        '<img src="' + esc(o.img) + '" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto">' +
+        (o.btn === '' ? '' : '<span style="display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700">' + esc(o.btn || '詳しく見る') + ' ›</span>') + '</a></div>';
+    };
+    var frame = function (label, w, h, cw) {
+      return '<div><div style="font-weight:bold;margin-bottom:6px">' + label + '</div><div style="width:' + w + 'px;height:' + h + 'px;background:#877f85;border:1px solid #ccc;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden">' + card(cw) + '</div></div>';
+    };
+    var el = document.createElement('div'); el.id = 'sispv';
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font:13px/1.6 sans-serif;color:#222';
+    el.innerHTML = '<div style="background:#fff;border-radius:10px;padding:14px 18px;max-width:96vw;max-height:94vh;overflow:auto">' +
+      '<div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:10px"><b>プレビュー：' + esc(o.name || '') + '</b><a href="#" class="c" style="color:#222;text-decoration:none;font-size:18px">×</a></div>' +
+      '<div style="display:flex;gap:24px;align-items:flex-start">' + frame('PC', 760, 560, 640) + frame('スマホ', 375, 667, 343) + '</div>' +
+      '<div class="mu" style="margin-top:8px">店舗画面と同じ大きさ・形で出した見本。画像を押すと遷移先が開く。×・出す人・頻度の動きは反映後の確認リンクで見る</div></div>';
+    el.querySelector('.c').onclick = function (e) { e.preventDefault(); el.remove(); };
+    el.onclick = function (e) { if (e.target === el) el.remove(); };
+    document.body.appendChild(el);
   }
   async function go() {
     var b = $('.go'); b.disabled = true; $('.msg').innerHTML = '反映中…（20秒ほど）';
