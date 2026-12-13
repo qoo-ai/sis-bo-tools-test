@@ -8,12 +8,12 @@
  */
 (function () {
   'use strict';
-  var VER = 'ポップアップ反映 v1.0 (2026-12-14)';
+  var VER = 'ポップアップ反映 v1.1 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
   var IMG = 'https://drugstores-shop.com/img/usr/demo/'; // 画像をファイル名だけで書いたときの置き場所（バナーと同じ）
-  var FRONT_REF = 'e418b8e1b7f466703cfea63a79bdd48189c2fb78'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
+  var FRONT_REF = '0459571c36b202043a09d4e3eff0d3ab84665ffc'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
 
   var old = document.getElementById('sispop'); if (old) old.remove();
@@ -73,6 +73,9 @@
       if (o.from && o.to && o.to <= o.from) o.errs.push('終了が開始より前');
       if (!img) o.errs.push('画像がない'); else o.img = /^(https?:)?\/\//.test(img) ? img : /^\//.test(img) ? img : IMG + (/\.\w+$/.test(img) ? img : img + '.jpg');
       if (!url) o.errs.push('遷移先がない'); else o.url = url.replace(/^https?:\/\/(www\.)?drugstores-shop\.com/, '');
+      var SAFE = /^(https:\/\/|\/(?!\/))/; // https:// か同じサイト（/〜）だけ
+      if (o.url && !SAFE.test(o.url)) o.errs.push('遷移先は https:// から書く');
+      if (o.img && !SAFE.test(o.img)) o.errs.push('画像は https:// から書くか、ファイル名だけにする');
       var w = col(r, '出す人') || '全員', p = col(r, '出すページ') || '全ページ', f = col(r, '頻度') || '1日1回', b = col(r, '下の一言');
       o.whoTxt = w; o.who = {}; w.split(/[、,]/).forEach(function (k) { k = k.trim(); if (!k) return; if (!WHO[k]) o.errs.push('出す人「' + k + '」は選べない'); else Object.assign(o.who, WHO[k]); });
       o.pageTxt = p; if (p !== '全ページ') { o.pages = []; p.split(/[、,]/).forEach(function (k) { k = k.trim(); if (!PAGES[k]) o.errs.push('出すページ「' + k + '」は選べない'); else o.pages.push(PAGES[k]); }); }
