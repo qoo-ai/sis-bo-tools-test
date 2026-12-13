@@ -8,11 +8,10 @@
  */
 (function () {
   'use strict';
-  var VER = 'ポップアップ反映 v1.1 (2026-12-14)';
+  var VER = 'ポップアップ反映 v1.2 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
-  var IMG = 'https://drugstores-shop.com/img/usr/demo/'; // 画像をファイル名だけで書いたときの置き場所（バナーと同じ）
   var FRONT_REF = '0459571c36b202043a09d4e3eff0d3ab84665ffc'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
 
@@ -61,9 +60,11 @@
 
   function read(text) {
     var t = tsv(text).filter(function (r) { return r.some(function (v) { return String(v).trim(); }); });
-    var hi = t.findIndex(function (r) { return r.indexOf('開始') >= 0 && r.indexOf('画像') >= 0; });
+    var key = function (h) { return String(h).replace(/[（(].*$/, '').trim(); }; // 「名前（内部用）」「画像URL」も同じ列として読む
+    var at = function (r, k) { return r.map(key).findIndex(function (h) { return h === k || h.indexOf(k) === 0; }); };
+    var hi = t.findIndex(function (r) { return at(r, '開始') >= 0 && at(r, '画像') >= 0; });
     if (hi < 0) throw new Error('見出し行（名前・開始・終了・画像…）が見つからない。「ポップアップ」タブで Cmd＋A → Cmd＋C をやり直してください');
-    var H = t[hi], col = function (r, k) { var i = H.indexOf(k); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); };
+    var H = t[hi], col = function (r, k) { var i = at(H, k); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); };
     return t.slice(hi + 1).map(function (r, n) {
       var o = { n: n + 1, name: col(r, '名前'), errs: [] }, s = col(r, '開始'), e = col(r, '終了'), img = col(r, '画像'), url = col(r, '遷移先');
       if (!o.name && !s && !img) return null;
@@ -71,11 +72,11 @@
       if (!o.from) o.errs.push('開始の日時が読めない（例 2026/12/15 12:00）');
       if (!o.to) o.errs.push('終了の日時が読めない（例 2026/12/16 24:00）');
       if (o.from && o.to && o.to <= o.from) o.errs.push('終了が開始より前');
-      if (!img) o.errs.push('画像がない'); else o.img = /^(https?:)?\/\//.test(img) ? img : /^\//.test(img) ? img : IMG + (/\.\w+$/.test(img) ? img : img + '.jpg');
+      if (!img) o.errs.push('画像URLがない'); else o.img = img; // ファイル名だけの書き方はやめた（拡張子の書き方で揺れるため）。URLをそのまま使う
       if (!url) o.errs.push('遷移先がない'); else o.url = url.replace(/^https?:\/\/(www\.)?drugstores-shop\.com/, '');
       var SAFE = /^(https:\/\/|\/(?!\/))/; // https:// か同じサイト（/〜）だけ
       if (o.url && !SAFE.test(o.url)) o.errs.push('遷移先は https:// から書く');
-      if (o.img && !SAFE.test(o.img)) o.errs.push('画像は https:// から書くか、ファイル名だけにする');
+      if (o.img && !SAFE.test(o.img)) o.errs.push('画像は https:// から始まるURLで書く');
       var w = col(r, '出す人') || '全員', p = col(r, '出すページ') || '全ページ', f = col(r, '頻度') || '1日1回', b = col(r, '下の一言');
       o.whoTxt = w; o.who = {}; w.split(/[、,]/).forEach(function (k) { k = k.trim(); if (!k) return; if (!WHO[k]) o.errs.push('出す人「' + k + '」は選べない'); else Object.assign(o.who, WHO[k]); });
       o.pageTxt = p; if (p !== '全ページ') { o.pages = []; p.split(/[、,]/).forEach(function (k) { k = k.trim(); if (!PAGES[k]) o.errs.push('出すページ「' + k + '」は選べない'); else o.pages.push(PAGES[k]); }); }
