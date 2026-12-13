@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var VER = 'ポップアップ反映 v1.4 (2026-12-14)';
+  var VER = 'ポップアップ反映 v1.4.1 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
@@ -29,6 +29,7 @@
   document.body.appendChild(box);
   var $ = function (s) { return box.querySelector(s); };
   $('.x').onclick = function (e) { e.preventDefault(); box.remove(); };
+  function shown(u) { return String(u || '').replace(/^https:\/\/(www\.)?drugstores-shop\.com/, SHOP).replace(/^\/(?!\/)/, SHOP + '/'); } // BOの画面は店舗と同じ場所の画像しか出せない（stg のBOでは stg の店舗の同じ画像を出す）
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   function tsv(text) { // Googleスプレッドシートからコピーした表（セル内改行は "…" で囲まれる）
@@ -128,7 +129,7 @@
     LIST = list;
     var ST = { on: '<span class="ok">表示中</span>', soon: '予定', end: '<span class="mu">終了（書き出さない）</span>', ng: '<span class="ng">直してください</span>' };
     var html = '<table><tr><th>順</th><th>画像</th><th>名前・期間</th><th>出す人・ページ・頻度</th><th>遷移先・下の一言</th><th>状態</th><th>見た目</th></tr>' + list.map(function (o) {
-      return '<tr><td>' + o.n + '</td><td>' + (o.img ? '<a href="' + esc(o.img) + '" target="_blank"><img src="' + esc(o.img) + '" alt="画像を開く" referrerpolicy="no-referrer" onerror="this.outerHTML=\'画像を開く\'"></a>' : '') + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br>' + (o.from ? jp(o.from) : '?') + ' 〜 ' + (o.to ? jp(o.to) : '?') + '</td>' +
+      return '<tr><td>' + o.n + '</td><td>' + (o.img ? '<a href="' + esc(o.img) + '" target="_blank"><img src="' + esc(shown(o.img)) + '" alt="画像を開く" referrerpolicy="no-referrer" onerror="this.outerHTML=\'画像を開く\'"></a>' : '') + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br>' + (o.from ? jp(o.from) : '?') + ' 〜 ' + (o.to ? jp(o.to) : '?') + '</td>' +
         '<td>' + esc(o.whoTxt) + '<br>' + esc(o.pageTxt) + '<br>' + esc(o.freqTxt) + '</td><td>' + esc(o.url || '') + '<br><span class="mu">' + esc(o.btnTxt) + '</span></td><td>' + ST[o.state] + (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td><td>' + (o.img && o.state !== 'ng' ? '<button class="pv" data-n="' + o.n + '" style="margin:0;padding:4px 10px">プレビュー</button>' : '') + '</td></tr>';
     }).join('') + '</table>';
     var bad = list.filter(function (o) { return o.state === 'ng'; }).length, live = list.filter(function (o) { return o.state === 'on' || o.state === 'soon'; }).length;
@@ -144,7 +145,7 @@
       return '<div style="position:relative;width:' + w + 'px;margin:0 auto">' +
         '<span style="position:absolute;top:-46px;right:0;width:36px;height:36px;border-radius:50%;background:#fff;color:#2b2420;font-size:20px;line-height:36px;text-align:center">×</span>' +
         '<a href="' + esc(o.url) + '" target="_blank" style="display:block;background:#fff;border-radius:14px;overflow:hidden;text-decoration:none">' +
-        '<img src="' + esc(o.img) + '" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto">' +
+        '<img src="' + esc(shown(o.img)) + '" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto" onerror="this.outerHTML=\'<div style=&quot;padding:40px 10px;color:#888;font-size:12px&quot;>この画面では画像を出せない（stg の店舗に同じ画像がない）</div>\'">' +
         (o.btn === '' ? '' : '<span style="display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700">' + esc(o.btn || '詳しく見る') + ' ›</span>') + '</a></div>';
     };
     var frame = function (label, w, h, cw) {
