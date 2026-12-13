@@ -11,7 +11,8 @@
     "_readme": "貴社の公開サイト（本番）で動かすものだけ。ここに無い施策は本番では動かない。全停止は本番のuser.js・user_sb.jsのローダー1行を消す（2026-11-30）。2026-12-08：在庫わずかバッジのA/Bは終了し全員に出さない。02 売れ筋ランキングのA/Bを開始",
     "hosts": [
       "drugstores-shop.com",
-      "www.drugstores-shop.com"
+      "www.drugstores-shop.com",
+      "shop.seesplanning.mercart-stg.net"
     ],
     "features": [
       "ranking",
