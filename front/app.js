@@ -680,6 +680,7 @@
     if (r.type === 'coupon' && !coupon(r.coupon)) return false;
     return true;
   }
+  function safeUrl(u, dflt) { u = String(u || ''); return /^(https:\/\/|\/(?!\/))/.test(u) ? u : dflt; } // ポップアップの遷移先・画像は https:// か同じサイト（/〜）だけ
   var POP = {
     line: function (r) {
       var v = ab('welcome');
@@ -698,8 +699,8 @@
         '<a class="sis-btn sis-block" href="' + esc(r.url || SHOP.salePage) + '" data-sis="go">' + esc(r.btn || 'セール会場を見る') + ic('arrow') + '</a>' +
         '<button class="sis-link" data-sis-close="later">閉じる</button></div>', goal: 'click' };
     },
-    banner: function (r) { // バナーが主役：バナー（と下の一言）のどこを押しても遷移先へ。閉じるは枠外右上の×だけ
-      return { cls: 'sis-pban', html: '<a class="sis-pb" href="' + esc(r.url || SHOP.salePage) + '" data-sis="go"><img src="' + esc(r.img) + '" alt="' + esc(r.alt || r.title || '') + '">' +
+    banner: function (r) { if (!safeUrl(r.img, '')) return null; // バナーが主役：バナー（と下の一言）のどこを押しても遷移先へ。閉じるは枠外右上の×だけ
+      return { cls: 'sis-pban', html: '<a class="sis-pb" href="' + esc(safeUrl(r.url, SHOP.salePage || '/')) + '" data-sis="go"><img src="' + esc(safeUrl(r.img, '')) + '" alt="' + esc(r.alt || r.title || '') + '">' +
         (r.btn === '' ? '' : '<span class="sis-pb-go">' + esc(r.btn || '詳しく見る') + ' ›</span>') + '</a>', goal: 'click' };
     },
     coupon: function (r) {
@@ -719,7 +720,7 @@
       if (!r || !POP[r.type]) { SIS.popupPending = false; return; }
       setTimeout(function () {
         SIS.popupPending = false;
-        var c = POP[r.type](r);
+        var c = POP[r.type](r); if (!c) return;
         var m = modal('popup', c.html, { force: !!forced, cls: c.cls });
         if (!m) return; ls('popupAt', Date.now()); if (r.freq === 'once') ls('popOnce_' + r.id, 1); if (r.freq === 'visit') ss('popVisit_' + r.id, 1); track('popup', 'show', { sis_label: r.id });
         [].forEach.call(m.querySelectorAll('[data-sis="go"]'), function (go) { go.onclick = function () { track('popup', c.goal, { sis_label: r.id }); }; });
