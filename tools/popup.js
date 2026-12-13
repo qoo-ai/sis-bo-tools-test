@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var VER = 'ポップアップ反映 v1.2 (2026-12-14)';
+  var VER = 'ポップアップ反映 v1.3 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
@@ -67,6 +67,7 @@
     var H = t[hi], col = function (r, k) { var i = at(H, k); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); };
     return t.slice(hi + 1).map(function (r, n) {
       var o = { n: n + 1, name: col(r, '名前'), errs: [] }, s = col(r, '開始'), e = col(r, '終了'), img = col(r, '画像'), url = col(r, '遷移先');
+      if (n === 0 && !when(s, false) && !FREQ[col(r, '頻度')]) return null; // 見出しのすぐ下の「列の説明」の行は読み飛ばす
       if (!o.name && !s && !img) return null;
       o.from = when(s, false); o.to = when(e, true);
       if (!o.from) o.errs.push('開始の日時が読めない（例 2026/12/15 12:00）');
@@ -85,7 +86,7 @@
       var now = new Date(); o.state = o.errs.length ? 'ng' : now >= o.to ? 'end' : now >= o.from ? 'on' : 'soon';
       o.id = hash((o.name || '') + '|' + s);
       return o;
-    }).filter(Boolean);
+    }).filter(Boolean).map(function (o, i) { o.n = i + 1; return o; });
   }
   function rule(o) {
     var r = { id: o.id, type: 'banner', name: o.name, from: iso(o.from), to: iso(o.to), img: o.img, url: o.url, freq: o.freq };
