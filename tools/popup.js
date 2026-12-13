@@ -1,0 +1,160 @@
+/* SIS ポップアップ反映 — #SP-1S
+ * ポップアップ依頼シートの「ポップアップ」タブをコピー → このツールに貼る →［反映］で店舗画面のポップアップが変わる
+ *  ・上の行ほど優先。同時に出るのは1つだけ。終了した行は書き出さない（シートに残してよい）
+ *  ・stg のBOで押すと stg の店舗、本番のBOで押すと本番の店舗に反映
+ * しくみ（使う人は知らなくてよい）：
+ *  ・BOの［ファイル管理］に /js/usr/sis_popup.js を置く。店舗画面のJS（front/app.js v1.9.6〜）がそれを読んでポップアップを出す
+ *  ・本番の店舗でポップアップが出るのは、本番の施策一覧（config.json の prod.features）に popup が入ってから
+ */
+(function () {
+  'use strict';
+  var VER = 'ポップアップ反映 v1.0 (2026-12-14)';
+  var BO = location.pathname.split('/').slice(0, 2).join('/');
+  var STG = /mercart-stg/.test(location.hostname);
+  var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
+  var IMG = 'https://drugstores-shop.com/img/usr/demo/'; // 画像をファイル名だけで書いたときの置き場所（バナーと同じ）
+  var FRONT_REF = 'e418b8e1b7f466703cfea63a79bdd48189c2fb78'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
+  var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
+
+  var old = document.getElementById('sispop'); if (old) old.remove();
+  var box = document.createElement('div'); box.id = 'sispop';
+  box.innerHTML =
+    '<style>#sispop{position:fixed;right:12px;top:12px;z-index:2147483000;width:880px;max-width:calc(100vw - 24px);max-height:92vh;overflow:auto;background:#fff;border:2px solid ' + C1 + ';border-radius:10px;font:13px/1.6 sans-serif;color:#222;box-shadow:0 8px 30px rgba(0,0,0,.25)}' +
+    '#sispop .hd{padding:8px 12px;background:' + C2 + ';font-weight:bold;display:flex;justify-content:space-between}#sispop .bd{padding:10px 12px}' +
+    '#sispop table{border-collapse:collapse;width:100%;font-size:12px}#sispop td,#sispop th{border-bottom:1px solid #eee;padding:5px 4px;text-align:left;vertical-align:top}' +
+    '#sispop img{width:120px;border-radius:4px;display:block}#sispop textarea{width:100%;height:90px;font-size:11px;box-sizing:border-box}' +
+    '#sispop .ok{color:#2b8a3e;font-weight:bold}#sispop .ng{color:#c92a2a;font-weight:bold}#sispop .mu{color:#868e96}#sispop .tag{display:inline-block;padding:0 6px;border-radius:8px;font-size:11px;background:#eee}' +
+    '#sispop button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sispop button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sispop button:disabled{opacity:.5;cursor:default}</style>' +
+    '<div class="hd"><span>SIS ポップアップ反映（' + (STG ? 'stg 検証環境' : '本番') + '）</span><span title="' + VER + '"><a href="#" class="x" style="color:#222;text-decoration:none">×</a></span></div>' +
+    '<div class="bd"><div class="in"></div><div class="list"></div><div class="msg"></div></div>';
+  document.body.appendChild(box);
+  var $ = function (s) { return box.querySelector(s); };
+  $('.x').onclick = function (e) { e.preventDefault(); box.remove(); };
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function tsv(text) { // Googleスプレッドシートからコピーした表（セル内改行は "…" で囲まれる）
+    var rows = [], row = [], cell = '', q = false, i, c;
+    for (i = 0; i < text.length; i++) {
+      c = text[i];
+      if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
+      if (c === '"' && cell === '') q = true; else if (c === '\t') { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+  function when(v, isEnd) { // 2026/12/15 12:00、12/15 12:00、2026-12-15 12:00 → +09:00 の日時（24:00 は翌日0:00）
+    var m = String(v || '').trim().replace(/[　\s]+/g, ' ').match(/^(?:(\d{4})[\/\-.年])?(\d{1,2})[\/\-.月](\d{1,2})日?(?:\s*\([^)]*\))?(?:\s+(\d{1,2}):(\d{2}))?$/);
+    if (!m) return null;
+    var now = new Date(), y = +(m[1] || now.getFullYear()), mo = +m[2], d = +m[3], h = m[4] == null ? (isEnd ? 24 : 0) : +m[4], mi = m[5] == null ? 0 : +m[5];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 24 || mi > 59) return null;
+    if (!m[1] && new Date(y, mo - 1, d) < new Date(now.getFullYear(), now.getMonth() - 1, 1)) y++; // 年なしで2か月以上前なら来年
+    var t = Date.UTC(y, mo - 1, d, h - 9, mi); if (isNaN(t)) return null;
+    return new Date(t);
+  }
+  function iso(dt) { var j = new Date(dt.getTime() + 9 * 3600e3).toISOString().slice(0, 19); return j + '+09:00'; }
+  function jp(dt) { var j = new Date(dt.getTime() + 9 * 3600e3); return (j.getUTCMonth() + 1) + '/' + j.getUTCDate() + ' ' + String(j.getUTCHours()).padStart(2, '0') + ':' + String(j.getUTCMinutes()).padStart(2, '0'); }
+  function hash(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return 'p' + h.toString(36); }
+
+  var WHO = { '全員': {}, '初めての人': { visitsMax: 1 }, '2回目まで': { visitsMax: 2 }, 'LINEから来た人以外': { notSource: ['line'] }, 'LINEから来た人': { source: ['line'] } };
+  var PAGES = { 'トップ': 'top', '一覧': 'list', '商品ページ': 'goods' };
+  var FREQ = { '1日1回': 'day', '来店ごと': 'visit', '1回だけ': 'once' };
+
+  function read(text) {
+    var t = tsv(text).filter(function (r) { return r.some(function (v) { return String(v).trim(); }); });
+    var hi = t.findIndex(function (r) { return r.indexOf('開始') >= 0 && r.indexOf('画像') >= 0; });
+    if (hi < 0) throw new Error('見出し行（名前・開始・終了・画像…）が見つからない。「ポップアップ」タブで Cmd＋A → Cmd＋C をやり直してください');
+    var H = t[hi], col = function (r, k) { var i = H.indexOf(k); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); };
+    return t.slice(hi + 1).map(function (r, n) {
+      var o = { n: n + 1, name: col(r, '名前'), errs: [] }, s = col(r, '開始'), e = col(r, '終了'), img = col(r, '画像'), url = col(r, '遷移先');
+      if (!o.name && !s && !img) return null;
+      o.from = when(s, false); o.to = when(e, true);
+      if (!o.from) o.errs.push('開始の日時が読めない（例 2026/12/15 12:00）');
+      if (!o.to) o.errs.push('終了の日時が読めない（例 2026/12/16 24:00）');
+      if (o.from && o.to && o.to <= o.from) o.errs.push('終了が開始より前');
+      if (!img) o.errs.push('画像がない'); else o.img = /^(https?:)?\/\//.test(img) ? img : /^\//.test(img) ? img : IMG + (/\.\w+$/.test(img) ? img : img + '.jpg');
+      if (!url) o.errs.push('遷移先がない'); else o.url = url.replace(/^https?:\/\/(www\.)?drugstores-shop\.com/, '');
+      var w = col(r, '出す人') || '全員', p = col(r, '出すページ') || '全ページ', f = col(r, '頻度') || '1日1回', b = col(r, '下の一言');
+      o.whoTxt = w; o.who = {}; w.split(/[、,]/).forEach(function (k) { k = k.trim(); if (!k) return; if (!WHO[k]) o.errs.push('出す人「' + k + '」は選べない'); else Object.assign(o.who, WHO[k]); });
+      o.pageTxt = p; if (p !== '全ページ') { o.pages = []; p.split(/[、,]/).forEach(function (k) { k = k.trim(); if (!PAGES[k]) o.errs.push('出すページ「' + k + '」は選べない'); else o.pages.push(PAGES[k]); }); }
+      o.freqTxt = f; o.freq = FREQ[f]; if (!o.freq) o.errs.push('頻度「' + f + '」は選べない');
+      o.btn = b === 'なし' ? '' : (b || null); o.btnTxt = b === 'なし' ? '出さない' : (b || '詳しく見る');
+      var now = new Date(); o.state = o.errs.length ? 'ng' : now >= o.to ? 'end' : now >= o.from ? 'on' : 'soon';
+      o.id = hash((o.name || '') + '|' + s);
+      return o;
+    }).filter(Boolean);
+  }
+  function rule(o) {
+    var r = { id: o.id, type: 'banner', name: o.name, from: iso(o.from), to: iso(o.to), img: o.img, url: o.url, freq: o.freq };
+    if (o.btn === '') r.btn = ''; else if (o.btn) r.btn = o.btn;
+    if (o.pages) r.pages = o.pages;
+    Object.assign(r, o.who);
+    return r;
+  }
+  function preview(o) {
+    var t = new Date(Math.max(o.from.getTime(), Date.now()) + 60e3);
+    return SHOP + '/shop/default.aspx?sis=p&sis_chip=0&sis_only=popup&sis_show=popup:' + o.id + '&sis_now=' + encodeURIComponent(iso(t).slice(0, 16)) + (STG ? '&sis_ref=' + FRONT_REF : '');
+  }
+  function upload(dir, name, text) { // BOの［ファイル管理］を裏で開いて置く（福袋・KPIと同じ）
+    return new Promise(function (ok, ng) {
+      var fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:800px';
+      fr.src = BO + '/file_explorer/file_explorer.aspx#/files/' + dir;
+      fr.onload = function () {
+        var w = fr.contentWindow, d = fr.contentDocument, n = 0;
+        var iv = setInterval(function () {
+          var inp = d && d.querySelector('input#userFile');
+          if (!inp) { if (++n > 80) { clearInterval(iv); fr.remove(); ng(new Error('ファイル管理の画面が開けない（ログインが切れていないか確認）')); } return; }
+          clearInterval(iv);
+          w.confirm = function () { return true; };
+          var f = new w.File([text], name, { type: 'application/javascript' }), dt = new w.DataTransfer(); dt.items.add(f);
+          inp.files = dt.files; inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+          var bytes = String(new TextEncoder().encode(text).length), m = 0, iv2 = setInterval(function () {
+            var tx = ' ' + d.body.innerText.replace(/\s+/g, ' '), i = tx.lastIndexOf(' ' + name + ' '), row = i < 0 ? '' : tx.slice(i, i + name.length + 40);
+            if (row.indexOf(' ' + bytes) >= 0) { clearInterval(iv2); setTimeout(function () { fr.remove(); }, 500); ok(); }
+            else if (++m > 40) { clearInterval(iv2); fr.remove(); ng(new Error(name + ' を置けたか確認できない')); }
+          }, 500);
+        }, 250);
+      };
+      document.body.appendChild(fr);
+    });
+  }
+
+  var LIST = null;
+  function show(list) {
+    LIST = list;
+    var ST = { on: '<span class="ok">表示中</span>', soon: '予定', end: '<span class="mu">終了（書き出さない）</span>', ng: '<span class="ng">直してください</span>' };
+    var html = '<table><tr><th>順</th><th>画像</th><th>名前・期間</th><th>出す人・ページ・頻度</th><th>遷移先・下の一言</th><th>状態</th></tr>' + list.map(function (o) {
+      return '<tr><td>' + o.n + '</td><td>' + (o.img ? '<img src="' + esc(o.img) + '" alt="">' : '') + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br>' + (o.from ? jp(o.from) : '?') + ' 〜 ' + (o.to ? jp(o.to) : '?') + '</td>' +
+        '<td>' + esc(o.whoTxt) + '<br>' + esc(o.pageTxt) + '<br>' + esc(o.freqTxt) + '</td><td>' + esc(o.url || '') + '<br><span class="mu">' + esc(o.btnTxt) + '</span></td><td>' + ST[o.state] + (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td></tr>';
+    }).join('') + '</table>';
+    var bad = list.filter(function (o) { return o.state === 'ng'; }).length, live = list.filter(function (o) { return o.state === 'on' || o.state === 'soon'; }).length;
+    $('.list').innerHTML = html + '<div style="margin-top:6px">' + (bad ? '<span class="ng">赤い行を直して、シートをコピーし直してください</span>' : '書き出すのは ' + live + ' 件（上の行ほど優先）') + '</div>' +
+      '<button class="go"' + (bad ? ' disabled' : '') + '>' + (STG ? 'stg に反映' : '本番に反映') + '</button><button class="re">貼り直す</button>';
+    $('.re').onclick = ask;
+    $('.go').onclick = go;
+  }
+  async function go() {
+    var b = $('.go'); b.disabled = true; $('.msg').innerHTML = '反映中…（20秒ほど）';
+    try {
+      var rows = LIST.filter(function (o) { return o.state === 'on' || o.state === 'soon'; });
+      var data = { at: iso(new Date()), env: STG ? 'stg' : 'prod', rules: rows.map(rule) };
+      var text = '/* SIS ポップアップ（ポップアップ依頼シート→［ポップアップ反映］が書き出し。手で直さない） */\nwindow.SIS_POPUP=' + JSON.stringify(data) + ';\n';
+      await upload('js/usr/', 'sis_popup.js', text);
+      $('.msg').innerHTML = '<div class="ok">反映しました（' + rows.length + '件）</div>' + (rows.length ? '<div>見た目を確かめる（開始の1分後として表示）：</div><ul>' + rows.map(function (o) { return '<li><a href="' + esc(preview(o)) + '" target="_blank">' + esc(o.name || o.id) + '</a></li>'; }).join('') + '</ul>' : '') +
+        (STG ? '' : '<div class="mu">本番の店舗に出るのは、本番でポップアップをONにしてから（SISが設定）</div>');
+    } catch (e) { $('.msg').innerHTML = '<div class="ng">止まりました：' + esc(e.message) + '</div>'; b.disabled = false; }
+  }
+  function ask(msg) {
+    $('.list').innerHTML = ''; $('.msg').innerHTML = '';
+    $('.in').innerHTML = '<div style="padding:8px;background:#fff8e1;border-radius:6px">' + (typeof msg === 'string' ? '<div class="ng">' + esc(msg) + '</div>' : '') +
+      'ポップアップ依頼シートの「ポップアップ」タブで、どこか1マスを選んで <b>Cmd＋A → Cmd＋C</b>、この下の欄に <b>Cmd＋V</b>。</div><textarea placeholder="ここに貼り付け（Cmd＋V）"></textarea>';
+    var ta = $('textarea'); ta.focus();
+    ta.oninput = function () { start(ta.value); };
+  }
+  function start(text) {
+    try { var list = read(text); $('.in').innerHTML = ''; show(list); } catch (e) { ask(e.message); }
+  }
+  if (!/office\.seesplanning\.mercart-(stg|bo)\.net/.test(location.hostname)) { $('.in').innerHTML = '<div class="ng">BO（stg か本番）の画面で押してください</div>'; return; }
+  (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject()).then(function (t) {
+    if (/開始/.test(t) && /画像/.test(t)) start(t); else ask();
+  }, function () { ask(); });
+})();
