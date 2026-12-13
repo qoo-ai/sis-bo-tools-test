@@ -123,7 +123,7 @@
     LIST = list;
     var ST = { on: '<span class="ok">表示中</span>', soon: '予定', end: '<span class="mu">終了（書き出さない）</span>', ng: '<span class="ng">直してください</span>' };
     var html = '<table><tr><th>順</th><th>画像</th><th>名前・期間</th><th>出す人・ページ・頻度</th><th>遷移先・下の一言</th><th>状態</th></tr>' + list.map(function (o) {
-      return '<tr><td>' + o.n + '</td><td>' + (o.img ? '<img src="' + esc(o.img) + '" alt="">' : '') + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br>' + (o.from ? jp(o.from) : '?') + ' 〜 ' + (o.to ? jp(o.to) : '?') + '</td>' +
+      return '<tr><td>' + o.n + '</td><td>' + (o.img ? '<a href="' + esc(o.img) + '" target="_blank"><img src="' + esc(o.img) + '" alt="画像を開く" referrerpolicy="no-referrer" onerror="this.outerHTML=\'画像を開く\'"></a>' : '') + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br>' + (o.from ? jp(o.from) : '?') + ' 〜 ' + (o.to ? jp(o.to) : '?') + '</td>' +
         '<td>' + esc(o.whoTxt) + '<br>' + esc(o.pageTxt) + '<br>' + esc(o.freqTxt) + '</td><td>' + esc(o.url || '') + '<br><span class="mu">' + esc(o.btnTxt) + '</span></td><td>' + ST[o.state] + (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td></tr>';
     }).join('') + '</table>';
     var bad = list.filter(function (o) { return o.state === 'ng'; }).length, live = list.filter(function (o) { return o.state === 'on' || o.state === 'soon'; }).length;
