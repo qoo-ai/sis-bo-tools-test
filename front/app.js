@@ -648,6 +648,17 @@
   /* 1. ポップアップ枠（優先度つき・全ポップアップ共通で1人◯時間に1回まで） */
   var PC = C.popup || {};
   function popupRecent() { var t = ls('popupAt'); return !!t && Date.now() - t < (PC.capHours || 24) * 3600e3; }
+  function sitePopups() { // ポップアップ依頼シート →［ポップアップ反映］ツールが貴社サイトに置く /js/usr/sis_popup.js（5分だけ覚える）
+    var c = ss('popRules'); if (c && Date.now() - c.t < 300e3) return Promise.resolve(c.r);
+    return fetch(PC.siteUrl || '/js/usr/sis_popup.js', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw 0; return r.text(); })
+      .then(function (t) { var j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)), r = (j.rules || []).filter(function (q) { return q && q.id && q.type; }); ss('popRules', { t: Date.now(), r: r }); return r; })
+      .catch(function () { return []; });
+  }
+  function freqBlocked(r) { // 頻度：day＝同じ人に24時間に1回（全ポップアップ共通）／visit＝来店ごとに1回／once＝その人には1回だけ
+    if (r.freq === 'once') return !!ls('popOnce_' + r.id);
+    if (r.freq === 'visit') return !!ss('popVisit_' + r.id);
+    return popupRecent();
+  }
   function deadlineById(id) { return activeDeadlines().filter(function (x) { return x.d.id === id; })[0]; }
   function popupContext() {
     var need = (PC.rules || []).some(function (r) { return r.cart != null; });
@@ -699,18 +710,18 @@
     }
   };
   FX.popup = function (forced) {
-    if (!forced && (PAGE === 'order' || PAGE === 'cart' || popupRecent())) return;
+    if (!forced && (PAGE === 'order' || PAGE === 'cart')) return;
     SIS.popupPending = true; // 判定中は下のトーストを待たせる
-    popupContext().then(function (x) {
-      var rules = PC.rules || [], r = null;
+    Promise.all([popupContext(), sitePopups()]).then(function (z) {
+      var x = z[0], rules = z[1].concat(PC.rules || []), r = null; // シートの行が先（上の行ほど優先）、そのあと設定ファイルの行
       if (typeof forced === 'string') r = rules.filter(function (q) { return q.id === forced || q.type === forced; })[0];
-      if (!r) r = rules.filter(function (q) { return ruleMatch(q, x); })[0];
+      if (!r) r = rules.filter(function (q) { return ruleMatch(q, x) && !freqBlocked(q); })[0];
       if (!r || !POP[r.type]) { SIS.popupPending = false; return; }
       setTimeout(function () {
         SIS.popupPending = false;
         var c = POP[r.type](r);
         var m = modal('popup', c.html, { force: !!forced, cls: c.cls });
-        if (!m) return; ls('popupAt', Date.now()); track('popup', 'show', { sis_label: r.id });
+        if (!m) return; ls('popupAt', Date.now()); if (r.freq === 'once') ls('popOnce_' + r.id, 1); if (r.freq === 'visit') ss('popVisit_' + r.id, 1); track('popup', 'show', { sis_label: r.id });
         [].forEach.call(m.querySelectorAll('[data-sis="go"]'), function (go) { go.onclick = function () { track('popup', c.goal, { sis_label: r.id }); }; });
       }, forced ? 0 : (PC.delaySec || 3) * 1000);
     }).catch(function () { SIS.popupPending = false; });
