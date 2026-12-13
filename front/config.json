@@ -1,7 +1,7 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "1.9.4",
+  "version": "1.9.5",
   "lowStockMax": 3,
   "stockSource": "page",
   "stockCommentLimit": 1,
@@ -337,18 +337,18 @@
     "maxPages": 20
   },
   "popup": {
-    "_readme": "ポップアップは上から順に条件を見て、最初に当てはまった1つだけを出す。同じ人には capHours 時間に1回まで（離脱時ポップアップも同じ枠で数える）。条件：source=流入元(line/instagram/google/mail等) notSource=その流入元では出さない visitsMax/visitsMin=来店回数 deadline=期限ID中だけ cart=true/false rank=会員ランク名 pages=top/list/goods img=画像URL url=遷移先 btn=ボタンの文言 text=画像の下の一言",
+    "_readme": "ポップアップは上から順に条件を見て、最初に当てはまった1つだけを出す。同じ人には capHours 時間に1回まで（離脱時ポップアップも同じ枠で数える）。条件：source=流入元(line/instagram/google/mail等) notSource=その流入元では出さない visitsMax/visitsMin=来店回数 deadline=期限ID中だけ cart=true/false rank=会員ランク名 pages=top/list/goods type=banner（バナーが主役。img=画像URL url=遷移先 btn=下の一言（既定「詳しく見る」、\"\"で出さない））／sale（画像＋残り時間＋ボタン）／line／coupon",
     "capHours": 24,
     "delaySec": 3,
     "rules": [
       {
         "id": "wear",
-        "type": "sale",
+        "type": "banner",
         "deadline": "wear1215",
         "img": "https://drugstores-shop.com/img/usr/demo/2026_51w.jpg",
         "url": "/shop/e/emedama/",
-        "btn": "セットを見る",
-        "_note": "機能性ウェア 2日間限定（12/15 12:00〜12/16 24:00）。全員・24時間に1回"
+        "_note": "機能性ウェア 2日間限定（12/15 12:00〜12/16 24:00）。全員・24時間に1回。バナーのどこを押してもイベントページへ",
+        "alt": "ほっTON WEB限定デザイン 2日間限定"
       },
       {
         "id": "sale",

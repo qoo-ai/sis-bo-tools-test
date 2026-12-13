@@ -265,7 +265,7 @@
     '.sis-mhd .sis-tag{position:relative;z-index:1;background:#fff;color:var(--sis-tone,var(--sis-cd))}',
     '.sis-modal h3{margin:8px 0 0;font-size:22px;line-height:1.4;color:var(--sis-ink);font-weight:800;position:relative;z-index:1}',
     '.sis-modal h3 em{font-style:normal;color:var(--sis-tone,var(--sis-cd))}',
-    '.sis-mimg{display:block}.sis-mimg img{width:100%;display:block}.sis-mhd.sis-mhd-s{padding:14px 24px 4px;background:#fff}.sis-mhd.sis-mhd-s:before,.sis-mhd.sis-mhd-s:after{display:none}.sis-mhd-s .sis-tag{background:var(--sis-tonel,var(--sis-cl))}',
+    '.sis-modal.sis-pban{background:transparent;box-shadow:none;overflow:visible;border-radius:0;max-height:none}.sis-pc .sis-modal.sis-pban{max-width:640px}.sis-pban .sis-pb{display:block;background:#fff;border-radius:14px;overflow:hidden;text-decoration:none}.sis-pban .sis-pb img{display:block;width:100%;height:auto}.sis-pban .sis-pb-go{display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700}.sis-modal.sis-pban>.sis-x{top:-46px;right:0;background:#fff;color:#2b2420;opacity:1}'+'.sis-mimg{display:block}.sis-mimg img{width:100%;display:block}.sis-mhd.sis-mhd-s{padding:14px 24px 4px;background:#fff}.sis-mhd.sis-mhd-s:before,.sis-mhd.sis-mhd-s:after{display:none}.sis-mhd-s .sis-tag{background:var(--sis-tonel,var(--sis-cl))}',
     '.sis-mbd{padding:20px 24px 16px}.sis-mbd p{margin:8px 0;font-size:14px}',
     '.sis-x{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.9);font-size:20px;line-height:36px;color:var(--sis-mu);cursor:pointer;z-index:3;padding:0}.sis-x:hover{background:#fff;color:var(--sis-ink)}',
     '.sis-perks{list-style:none;margin:0 0 16px;padding:0;text-align:left;display:flex;flex-direction:column;gap:8px}',
@@ -486,7 +486,7 @@
   function modal(id, html, opt) {
     if (modalOpen && !(opt && opt.force)) return null;
     modalOpen = true; SIS.active[id] = 'on';
-    var ov = h('<div class="sis-root sis-ov" id="sis-m-' + id + '"><div class="sis-modal" role="dialog" aria-modal="true"><button class="sis-x" aria-label="閉じる">×</button>' + html + '</div></div>');
+    var ov = h('<div class="sis-root sis-ov" id="sis-m-' + id + '"><div class="sis-modal' + (opt && opt.cls ? ' ' + opt.cls : '') + '" role="dialog" aria-modal="true"><button class="sis-x" aria-label="閉じる">×</button>' + html + '</div></div>');
     function close(why) { ov.remove(); modalOpen = false; track(id, 'close', { sis_label: why || 'x' }); }
     ov.addEventListener('click', function (e) { if (e.target === ov) close('outside'); });
     ov.querySelector('.sis-x').onclick = function () { close('x'); };
@@ -687,6 +687,10 @@
         '<a class="sis-btn sis-block" href="' + esc(r.url || SHOP.salePage) + '" data-sis="go">' + esc(r.btn || 'セール会場を見る') + ic('arrow') + '</a>' +
         '<button class="sis-link" data-sis-close="later">閉じる</button></div>', goal: 'click' };
     },
+    banner: function (r) { // バナーが主役：バナー（と下の一言）のどこを押しても遷移先へ。閉じるは枠外右上の×だけ
+      return { cls: 'sis-pban', html: '<a class="sis-pb" href="' + esc(r.url || SHOP.salePage) + '" data-sis="go"><img src="' + esc(r.img) + '" alt="' + esc(r.alt || r.title || '') + '">' +
+        (r.btn === '' ? '' : '<span class="sis-pb-go">' + esc(r.btn || '詳しく見る') + ' ›</span>') + '</a>', goal: 'click' };
+    },
     coupon: function (r) {
       var c = coupon(r.coupon);
       return { html: mhead('sale', 'ticket', esc(r.tag || 'あなたへのクーポン'), esc(r.title || c.title || 'クーポン')) + '<div class="sis-mbd">' +
@@ -705,7 +709,7 @@
       setTimeout(function () {
         SIS.popupPending = false;
         var c = POP[r.type](r);
-        var m = modal('popup', c.html, { force: !!forced });
+        var m = modal('popup', c.html, { force: !!forced, cls: c.cls });
         if (!m) return; ls('popupAt', Date.now()); track('popup', 'show', { sis_label: r.id });
         [].forEach.call(m.querySelectorAll('[data-sis="go"]'), function (go) { go.onclick = function () { track('popup', c.goal, { sis_label: r.id }); }; });
       }, forced ? 0 : (PC.delaySec || 3) * 1000);
