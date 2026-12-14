@@ -12,7 +12,7 @@
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
-  var FRONT_REF = '0fa50a7fa486b78924c62767ebee5219bd98532c'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
+  var FRONT_REF = 'c517737cc32274b2dc83bc4d03e27242a3147239'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
 
   var old = document.getElementById('sispop'); if (old) old.remove();
@@ -151,11 +151,11 @@
         (o.cd ? cdBar(w > 400) : o.btn === '' ? '' : '<span style="display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700">' + esc(o.btn || '詳しく見る') + ' ›</span>') + '</a></div>';
     };
     var cdBar = function (pc) { // 店舗画面（front/app.js の .sis-pcd）と同じ寸法
-      return '<span style="display:flex;align-items:center;gap:' + (pc ? 20 : 10) + 'px;padding:10px ' + (pc ? 20 : 12) + 'px;background:#d7261e">' +
-        '<svg viewBox="0 0 24 24" width="' + (pc ? 40 : 24) + '" height="' + (pc ? 40 : 24) + '" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2"></path><path d="M5 4 2.5 6.5M19 4l2.5 2.5"></path></svg>' +
-        '<span style="flex:1 1 auto;display:flex;justify-content:center;background:#fff;border-radius:8px;padding:6px ' + (pc ? 28 : 16) + 'px 8px"><span style="display:flex;flex-direction:column;gap:2px"><small style="font-size:11px;font-weight:700;color:#b0201a;line-height:1.4">終了まであと</small>' +
+      return '<span style="display:flex;align-items:center;gap:' + (pc ? 20 : 8) + 'px;padding:10px ' + (pc ? 20 : 10) + 'px;background:#d7261e">' +
+        '<svg viewBox="0 0 24 24" width="' + (pc ? 40 : 20) + '" height="' + (pc ? 40 : 20) + '" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2"></path><path d="M5 4 2.5 6.5M19 4l2.5 2.5"></path></svg>' +
+        '<span style="flex:1 1 auto;display:flex;justify-content:center;background:#fff;border-radius:8px;padding:6px ' + (pc ? 28 : 10) + 'px 8px"><span style="display:flex;flex-direction:column;gap:2px"><small style="font-size:11px;font-weight:700;color:#b0201a;line-height:1.4">終了まであと</small>' +
         '<span class="cdt" data-pc="' + (pc ? 1 : 0) + '" style="display:flex;align-items:baseline;gap:2px;color:#2b2420;font-size:' + (pc ? 15 : 11) + 'px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap"></span></span></span>' +
-        (o.btn === '' ? '' : '<span style="flex:1 1 auto;min-width:0;display:flex;justify-content:center"><span style="display:inline-flex;align-items:center;height:' + (pc ? 44 : 36) + 'px;padding:0 ' + (pc ? 22 : 10) + 'px;border-radius:22px;background:#fff;color:#d7261e;font-size:13px;font-weight:700;white-space:nowrap;flex-shrink:0">' + esc(o.btn || '詳しく見る') + ' ›</span></span>') + '</span>';
+        (o.btn === '' ? '' : '<span style="flex:1 1 auto;min-width:0;display:flex;justify-content:center"><span style="display:inline-flex;align-items:center;height:' + (pc ? 44 : 36) + 'px;padding:0 ' + (pc ? 22 : 10) + 'px;border-radius:22px;background:#fff;color:#d7261e;font-size:' + (pc ? 13 : 12) + 'px;font-weight:700;white-space:nowrap;flex-shrink:0">' + esc(o.btn || '詳しく見る') + ' ›</span></span>') + '</span>';
     };
     var frame = function (label, w, h, cw) {
       return '<div><div style="font-weight:bold;margin-bottom:6px">' + label + '</div><div style="width:' + w + 'px;height:' + h + 'px;background:#877f85;border:1px solid #ccc;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden">' + card(cw) + '</div></div>';
