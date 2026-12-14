@@ -12,7 +12,7 @@
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
-  var FRONT_REF = 'c517737cc32274b2dc83bc4d03e27242a3147239'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
+  var FRONT_REF = '75c2debc63aae7585a9852ad5d2abbcaa08af743'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
 
   var old = document.getElementById('sispop'); if (old) old.remove();
