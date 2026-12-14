@@ -26,7 +26,12 @@
   if (PROD) { var pf = {}; Object.keys(F).forEach(function (k) { pf[k] = false; }); (C.prod.features || []).forEach(function (k) { pf[k] = true; }); F = pf;
     ['abFeatures', 'abGroups', 'ab', 'stockMaxAgeHours', 'stockNoSoldMaxHours', 'lowStockMax', 'dataUrl', 'autoDataUrl', 'stockLiveHide', 'stockUrl', 'soldUrl', 'soldEnv', 'stockSource', 'stockCommentLimit', 'rankUrl', 'rankCdnUrl', 'rankMaxAgeHours', 'staffMembers', 'rankTabs'].forEach(function (k) { if (k in C.prod) C[k] = C.prod[k]; }); }
   /* 本番ではURLの画面確認用パラメータ（sis_stock・sis_show など）を読まない。外部から作ったリンクで表示を変えられないようにする（2026-12-01）。関係者の端末固定 sis_me だけ残す */
-  if (PROD) { var keepQ = new URLSearchParams(); if (Q.has('sis_me')) keepQ.set('sis_me', Q.get('sis_me')); Q = keepQ; }
+  /* 例外（2026-12-14）：ポップアップの見た目確認だけは本番でも開始前に見られる（バナーの bnrtime と同じ考え方）。
+     読むのは sis_show=popup:<id>・sis_now・sis_only・sis_chip だけ。出せるのは反映済みのポップアップだけで、確認中の閲覧はGA4に送らない */
+  var PV = false;
+  if (PROD) { var keepQ = new URLSearchParams(); if (Q.has('sis_me')) keepQ.set('sis_me', Q.get('sis_me'));
+    if (/^popup:p[0-9a-z]+$/.test(Q.get('sis_show') || '')) { PV = true; ['sis_show', 'sis_now', 'sis_only', 'sis_chip'].forEach(function (k) { if (Q.has(k)) keepQ.set(k, Q.get(k)); }); }
+    Q = keepQ; }
   function fOn(k) { return PROD ? F[k] === true : F[k] !== false; }
   var CDN = window.SIS_CDN || '';
   var SIS = window.SIS = { loaded: true, version: C.version, ref: (window.SIS_REF || '').slice(0, 7), events: [], active: {}, show: null };
@@ -177,7 +182,7 @@
   function ga(cmd, a, b) {
     if (!fOn('ga4')) return;
     if (GA_DRY) { (SIS.ga = SIS.ga || []).push([cmd, a, b]); return; }
-    if (!((!STAFF && !STG) || (C.ga4 || {}).sendInStaffMode)) return;
+    if (PV || !((!STAFF && !STG) || (C.ga4 || {}).sendInStaffMode)) return;
     try { if (typeof window.gtag === 'function') window.gtag(cmd, a, b); else (window.dataLayer = window.dataLayer || []).push(b && b.event ? b : { event: a }); } catch (x) {}
   }
   function track(feature, action, extra) {
