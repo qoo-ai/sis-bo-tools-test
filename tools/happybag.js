@@ -311,7 +311,8 @@
       var cnt = Math.max.apply(null, its.map(function (i) { return dnum(t) - Math.max(jstDay(isNaN(i.s) ? now : i.s), jstDay(now)) - lt2; }));
       if (cnt < 1) { out.errs.push(tag + '期間の「まで」が近すぎる'); continue; }
       out.groups.push({ g: x.g, name: x.name, lt2: lt2, cnt: cnt });
-      out.bags.push({ g: x.g, c: its.map(function (i) { return i.code; }), e: Math.max.apply(null, its.map(function (i) { return isFinite(i.e) ? i.e : 0; })), from: f, to: t, name: x.name, n: its.length });
+      out.bags.push({ g: x.g, c: its.map(function (i) { return i.code; }), e: Math.max.apply(null, its.map(function (i) { return isFinite(i.e) ? i.e : 0; })), from: f, to: t, name: x.name, n: its.length,
+        same: !!x.live && x.live.f === f.replace(/\D/g, '') && x.live.t === t.replace(/\D/g, '') && !x.add.length && !Object.keys(x.del).length });
     }
     return out;
   }
@@ -320,7 +321,7 @@
     try { PLAN = await plan(); } catch (e) { $('.pl').innerHTML = ' <span class="ng">' + esc(e.message) + '</span>'; return; }
     var p = PLAN, li = [];
     p.moves.forEach(function (m) { li.push('商品を移す：' + esc(m.code) + '（' + esc(m.from) + ' → ' + esc(m.to) + '）'); });
-    p.bags.forEach(function (b) { li.push('期間：' + esc(b.g + ' ' + b.name) + ' ' + md(dnum(b.from)) + '〜' + md(dnum(b.to)) + '（' + b.n + '商品）'); });
+    p.bags.forEach(function (b) { if (!b.same) li.push('期間：' + esc(b.g + ' ' + b.name) + ' ' + md(dnum(b.from)) + '〜' + md(dnum(b.to)) + '（' + b.n + '商品）'); });
     p.drop.forEach(function (x) { li.push('期間を外す：' + esc(x.g + ' ' + x.name)); });
     var bad = p.errs.length, empty = !li.length;
     $('.foot').innerHTML = '<button class="chk">確認</button>' + (bad ? '<div class="ng">' + p.errs.map(esc).join('<br>') + '</div>' : '') +
