@@ -306,7 +306,8 @@
       if (!its.length) { if (x.live) out.drop.push(x); continue; }
       var lt2 = Math.min.apply(null, its.map(function (i) { var n = dnum(f) - jstDay(i.e - 60000) - 1; return n >= 0 ? n : minLt; }));
       var late = its.filter(function (i) { return dnum(t) < jstDay(i.e - 60000) + lt2 + 1; });
-      if (late.length) { late.forEach(function (i) { out.errs.push(tag + i.code + ' は' + (isFinite(i.e) ? dstr(jstDay(i.e - 60000)) + 'まで販売' : '販売の終わりがない') + '。最後に注文した人が期間内の日を選べない（外すか、期間を延ばす）'); }); continue; }
+      if (late.length) { var lg = {}; late.forEach(function (i) { var k = isFinite(i.e) ? dstr(jstDay(i.e - 60000)) + 'まで販売' : '販売の終わりがない'; (lg[k] = lg[k] || []).push(i.code); });
+        Object.keys(lg).forEach(function (k) { var c = lg[k]; out.errs.push(tag + c[0] + (c.length > 1 ? ' ほか' + (c.length - 1) + '件' : '') + ' は' + k + '。期間の「まで」より後にも注文できるので、この期間にできない（外すか、期間を延ばす）'); }); continue; }
       var cnt = Math.max.apply(null, its.map(function (i) { return dnum(t) - Math.max(jstDay(isNaN(i.s) ? now : i.s), jstDay(now)) - lt2; }));
       if (cnt < 1) { out.errs.push(tag + '期間の「まで」が近すぎる'); continue; }
       out.groups.push({ g: x.g, name: x.name, lt2: lt2, cnt: cnt });
