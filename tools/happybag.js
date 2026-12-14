@@ -1,39 +1,32 @@
-/* SIS 配送日の指定（福袋・予約商品）— #SP-1
- * 商品ごとに商品コード・「お届け日（から〜まで）」を入れて［反映］→ 注文画面で、その商品の配送希望日がお届け日の中だけになる
- *  ・販売期間は商品登録の掲載期間（掲載開始・掲載終了）を読む
- *  ・購入グループは商品登録から自動で読む（福袋＝happy bag、予約商品＝予約商品など）。通常商品のグループと、表にない掲載中の商品が入っているグループでは止める（そのグループの全商品の日付が変わるため）
- *  ・お届け開始が販売終了より前でもよい（その場合、お届け開始後の注文は通常商品と同じリードタイム）
- *  ・注文画面のどの商品かは商品コードで判定（注文画面の rowgoodsN の値。前方一致）。同じ時期に複数の商品を売ってもよい
+/* SIS 配送日の指定（福袋・予約商品）— #SP-1H
+ * 配送日の依頼シートの「配送日」タブをコピー → このツールに貼る →［反映］で、注文画面の配送希望日がシートのお届け日の中だけになる
+ *  ・シートが正本。行は消さない（販売が終わった行は自動で外す）。シートにない商品は日付を絞らない
+ *  ・購入グループは商品登録から自動で読む。通常商品のグループと、シートにない掲載中・在庫ありの商品が入ったグループでは止める
+ *  ・お届け開始が販売終了より前でもよい（その後の注文は通常商品と同じリードタイム）
  * しくみ（使う人は知らなくてよい）：
- *  ・使う購入グループごとに、リードタイム2・表示件数を、まだ販売が終わっていない全商品の全注文日でお届け日が全部出る値にする
- *  ・/js/usr/sis_hb.js を書き出し、注文画面のヘッダー（COMMON_ORDER_HEADER のPC・スマホ）に読み込みを入れる（テンプレート取込。何度押しても1つだけ）
+ *  ・使う購入グループごとに、リードタイム2・表示件数を、販売中の全商品の全注文日でお届け日が全部出る値にする
+ *  ・/js/usr/sis_hb.js を書き出し、注文画面のヘッダー（COMMON_ORDER_HEADER のPC・スマホ）に読み込みを入れる（何度押しても1つだけ）
  *  ・sis_hb.js は表の商品が入った注文画面だけ、お届け日以外の日付を消し、案内文を出す
  */
 (function () {
   'use strict';
-  var VER = '配送日の指定 v3.0 (2026-12-14)';
+  var VER = '配送日の指定 v4.0 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
   var NORMAL = '99999999'; // 通常商品の購入グループ（ここでは使わせない・リードタイムの下限に使う）
-  var KEY = 'sis_hb_bags_v3';
-  var BAGS; try { BAGS = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { BAGS = []; }
-  if (!BAGS.length) BAGS.push({ name: '', codes: '', from: '', to: '' });
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(BAGS)); } catch (e) {} }
 
   var old = document.getElementById('sishb'); if (old) old.remove();
   var box = document.createElement('div'); box.id = 'sishb';
   box.innerHTML =
-    '<style>#sishb{position:fixed;right:12px;top:12px;z-index:2147483000;width:820px;max-width:calc(100vw - 24px);max-height:92vh;overflow:auto;background:#fff;border:2px solid ' + C1 + ';border-radius:10px;font:13px/1.6 sans-serif;color:#222;box-shadow:0 4px 16px rgba(0,0,0,.2)}' +
+    '<style>#sishb{position:fixed;right:12px;top:12px;z-index:2147483000;width:900px;max-width:calc(100vw - 24px);max-height:92vh;overflow:auto;background:#fff;border:2px solid ' + C1 + ';border-radius:10px;font:13px/1.6 sans-serif;color:#222;box-shadow:0 4px 16px rgba(0,0,0,.2)}' +
     '#sishb .hd{padding:8px 12px;background:' + C2 + ';font-weight:bold;display:flex;justify-content:space-between}#sishb .bd{padding:10px 12px}' +
-    '#sishb table{border-collapse:collapse;width:100%;font-size:12px}#sishb td,#sishb th{border-bottom:1px solid #eee;padding:4px;text-align:left}' +
-    '#sishb input{font-size:12px;padding:3px 4px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box;width:100%}' +
+    '#sishb table{border-collapse:collapse;width:100%;font-size:12px}#sishb td,#sishb th{border-bottom:1px solid #eee;padding:5px 4px;text-align:left;vertical-align:top}' +
+    '#sishb textarea{width:100%;height:90px;font-size:11px;box-sizing:border-box}' +
     '#sishb .ok{color:#2b8a3e;font-weight:bold}#sishb .ng{color:#c92a2a;font-weight:bold}#sishb .mu{color:#868e96}' +
-    '#sishb button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sishb button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sishb button:disabled{opacity:.45;cursor:not-allowed}' +
-    '#sishb .del{border:none;background:none;color:#868e96;font-size:16px;cursor:pointer;padding:0 4px;margin:0}</style>' +
+    '#sishb button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sishb button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sishb button:disabled{opacity:.45;cursor:not-allowed}</style>' +
     '<div class="hd"><span>SIS 配送日の指定（' + (STG ? 'stg 検証環境' : '本番') + '）</span><span title="' + VER + '"><a href="#" class="x" style="color:#222;text-decoration:none">×</a></span></div>' +
-    '<div class="bd"><div class="mu">商品ごとに入れて［反映］。販売期間は商品登録の掲載期間、購入グループは商品登録のものを使う。その商品の注文画面で、選べる配送希望日が「お届け日」の中だけになる</div><div class="tb"></div>' +
-    '<button class="add">＋ 行を足す</button><button class="go">反映</button><div class="msg"></div></div>';
+    '<div class="bd"><div class="in"></div><div class="list"></div><div class="msg"></div></div>';
   document.body.appendChild(box);
   var $ = function (s) { return box.querySelector(s); };
   $('.x').onclick = function (e) { e.preventDefault(); box.remove(); };
@@ -164,46 +157,15 @@
   }
   var hit = function (code, c) { return code === c || code.indexOf(c + '-') === 0; };
   function endMs(s) { var t = tms(s); return /\d:\d/.test(s) ? t : t + 864e5; } // 日付だけならその日の終わりまで
-  async function check() { // 入力の確認と、購入グループごとの設定値
-    var bags = BAGS.filter(function (b) { return b.name || b.codes || b.from || b.to; });
-    if (!bags.length) return { err: '商品を入れる' };
-    var GR = {}, now = Date.now();
-    for (var b of bags) {
-      var w = b.name || '名前のない行';
-      if (!b.name || !b.codes || !b.from || !b.to) return { err: w + '：空いている欄がある' };
-      if ([dnum(b.from), dnum(b.to)].some(isNaN)) return { err: w + '：日付の形を確認' };
-      if (dnum(b.from) > dnum(b.to)) return { err: w + '：お届け日の「まで」が「から」より前' };
-      var s = [], e = [], gs = {};
-      b.c = String(b.codes).split(/[\s,、]+/).filter(Boolean);
-      for (var c of b.c) {
-        var hs = (await goods('goods', c)).filter(function (r) { return hit(r[0], c); });
-        if (!hs.length) return { err: w + '：' + c + ' が商品登録にない' };
-        for (var r of hs) { if (!r[45] || !r[46]) return { err: w + '：' + r[0] + ' の掲載期間が空' }; s.push(tms(r[45])); e.push(endMs(r[46])); gs[r[2]] = 1; }
-      }
-      var gk = Object.keys(gs);
-      if (gk.length !== 1) return { err: w + '：商品の購入グループがそろっていない（' + gk.join('・') + '）' };
-      b.g = gk[0];
-      if (b.g === NORMAL) return { err: w + '：購入グループが通常商品（' + NORMAL + '）。予約商品など専用のグループに入れる（通常商品の日付まで変わるため）' };
-      b.s = Math.min.apply(null, s); b.e = Math.max.apply(null, e);
-      (GR[b.g] = GR[b.g] || []).push(b);
-    }
-    var base = await readGroup(NORMAL), minLt = Math.max(+base.lt2 || 0, 1), out = [];
-    for (var g in GR) {
-      var live = GR[g].filter(function (b) { return b.e > now; });
-      if (!live.length) continue;
-      var mine = [].concat.apply([], GR[g].map(function (b) { return b.c; }));
-      var other = (await goods('rules', g)).filter(function (r) { return r[2] === g && (!r[46] || endMs(r[46]) > now) && !mine.some(function (c) { return hit(r[0], c); }); });
-      if (other.length) return { err: '購入グループ ' + g + ' に、表にない掲載中の商品がある（' + other.slice(0, 3).map(function (r) { return r[0]; }).join('・') + (other.length > 3 ? ' ほか' + (other.length - 3) + '件' : '') + '）。表に足すか、専用のグループに分ける' };
-      var lt2 = Math.min.apply(null, live.map(function (b) { var n = dnum(b.from) - jstDay(b.e - 60000) - 1; return n >= 0 ? n : minLt; })); // どの最終注文日でも「から」の日が出る（販売中にお届けが始まる商品は通常のリードタイム）
-      var cnt = Math.max.apply(null, live.map(function (b) { return dnum(b.to) - Math.max(jstDay(b.s), jstDay(now)) - lt2; })); // どの初日でも「まで」の日が出る
-      if (cnt < 1) return { err: '購入グループ ' + g + '：お届け日（まで）が近すぎる' };
-      var late = live.filter(function (b) { return dnum(b.to) < jstDay(b.e - 60000) + lt2 + 1; }); // 最終注文日でも選べる日が残るか
-      if (late.length) return { err: (late[0].name || '名前のない行') + '：最終日に注文した人の選べる日がない。お届け日（まで）を ' + dstr(jstDay(late[0].e - 60000) + lt2 + 1) + ' 以降にするか、掲載終了を早める' };
-      out.push({ g: g, lt2: lt2, cnt: cnt });
-    }
-    if (!out.length) return { err: '掲載中・掲載予定の商品がない（商品登録の掲載期間を確認）' };
-    return { bags: bags, groups: out };
+
+  async function stockOf(g) { // 購入グループの商品の在庫数（商品コード→数）
+    var G = new URLSearchParams([['table', 'tmpgoodsstock'], ['rules', g], ['format', 'CSV'], ['header', '1'], ['export.x', '実行']]);
+    var t = new TextDecoder('shift_jis').decode(await (await fetch(BO + '/import/exp_goods.aspx', { method: 'POST', body: G, credentials: 'include' })).arrayBuffer());
+    var m = {}; if (/該当データがありません/.test(t)) return m;
+    var q = parseCSV(t); if (!q[0] || q[0][0] !== '商品コード') throw new Error('在庫を読めない（ログイン切れの可能性）');
+    q.slice(1).forEach(function (r) { m[r[0]] = +r[1] || 0; }); return m;
   }
+
   function hbScript(bags, icon) {
     var R = bags.map(function (b) {
       return { c: b.c, e: b.e, f: dstr(dnum(b.from)).replace(/\D/g, ''), t: dstr(dnum(b.to)).replace(/\D/g, ''), msg: '配送希望日は' + md(dnum(b.from)) + 'から' + md(dnum(b.to)) + 'の中からお選びください。' };
@@ -219,24 +181,92 @@
       'function go(){run();try{var t;new MutationObserver(function(){clearTimeout(t);t=setTimeout(run,200);}).observe(document.body,{childList:true,subtree:true});}catch(e){}}\n' +
       'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",go);else go();})();\n';
   }
-  function render() {
-    var h = '<table><tr><th style="width:22%">商品（内部用）</th><th style="width:38%">商品コード</th><th style="width:18%">お届け日（から）</th><th style="width:18%">お届け日（まで）</th><th></th></tr>';
-    BAGS.forEach(function (b, i) {
-      var f = function (k, t, ph) { return '<td><input type="' + t + '" data-i="' + i + '" data-k="' + k + '" value="' + esc(b[k]) + '"' + (ph ? ' placeholder="' + ph + '"' : '') + '></td>'; };
-      h += '<tr>' + f('name', 'text', '例：機能性ウェア') + f('codes', 'text', '複数はカンマ区切り') + f('from', 'date') + f('to', 'date') +
-        '<td><button class="del" data-i="' + i + '" title="この行を消す">×</button></td></tr>';
-    });
-    $('.tb').innerHTML = h + '</table>';
-    [].slice.call(box.querySelectorAll('.tb input')).forEach(function (e) { e.onchange = function () { BAGS[+e.dataset.i][e.dataset.k] = e.value.trim(); save(); }; });
-    [].slice.call(box.querySelectorAll('.tb .del')).forEach(function (e) { e.onclick = function () { BAGS.splice(+e.dataset.i, 1); if (!BAGS.length) BAGS.push({ name: '', codes: '', from: '', to: '' }); save(); render(); }; });
+  /* ---------- シートを読む ---------- */
+  function tsv(text) { // Googleスプレッドシートからコピーした表（セル内改行は "…" で囲まれる）
+    var rows = [], row = [], cell = '', q = false, i, c;
+    for (i = 0; i < text.length; i++) {
+      c = text[i];
+      if (q) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; continue; }
+      if (c === '"' && cell === '') q = true; else if (c === '\t') { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
   }
-  $('.add').onclick = function () { BAGS.push({ name: '', codes: '', from: '', to: '' }); save(); render(); };
-  $('.go').onclick = async function () {
+  function read(text) {
+    var t = tsv(text).filter(function (r) { return r.some(function (v) { return String(v).trim(); }); });
+    var key = function (h) { return String(h).replace(/\s/g, ''); };
+    var hi = t.findIndex(function (r) { return r.some(function (h) { return key(h) === '商品コード'; }) && r.some(function (h) { return /^お届け日（から）/.test(key(h)); }); });
+    if (hi < 0) throw new Error('見出し行（商品・商品コード・お届け日）が見つからない。「配送日」タブで Cmd＋A → Cmd＋C をやり直してください');
+    var H = t[hi].map(key), col = function (r, k) { var i = H.findIndex(function (h) { return h.indexOf(k) === 0; }); return i < 0 ? '' : String(r[i] == null ? '' : r[i]).trim(); };
+    return t.slice(hi + 1).map(function (r, n) {
+      var o = { name: col(r, '商品'), codesTxt: col(r, '商品コード'), from: col(r, 'お届け日（から）'), to: col(r, 'お届け日（まで）'), errs: [] };
+      if (n === 0 && isNaN(dnum(o.from)) && isNaN(dnum(o.to))) return null; // 見出しのすぐ下の「列の説明」の行
+      if (!o.codesTxt && !o.from && !o.to) return null;
+      o.c = o.codesTxt.split(/[\s,、]+/).filter(Boolean);
+      if (!o.c.length) o.errs.push('商品コードが空');
+      if (isNaN(dnum(o.from)) || isNaN(dnum(o.to))) o.errs.push('お届け日の形（例 2027/01/06）');
+      else if (dnum(o.from) > dnum(o.to)) o.errs.push('お届け日の「まで」が「から」より前');
+      return o;
+    }).filter(Boolean).map(function (o, i) { o.n = i + 1; return o; });
+  }
+
+  /* ---------- 確認（商品・販売期間・購入グループ） ---------- */
+  var LIST = null, PLAN = null;
+  async function check(list) {
+    var now = Date.now(), GR = {}, all = [];
+    for (var o of list) {
+      if (o.errs.length) { o.state = 'ng'; continue; }
+      var s = [], e = [], gs = {};
+      for (var c of o.c) {
+        var hs = (await goods('goods', c)).filter(function (r) { return hit(r[0], c); });
+        if (!hs.length) { o.errs.push(c + ' が商品登録にない'); continue; }
+        for (var r of hs) { if (!r[45] || !r[46]) { o.errs.push(r[0] + ' の掲載期間が空'); continue; } s.push(tms(r[45])); e.push(endMs(r[46])); gs[r[2]] = 1; }
+      }
+      if (o.errs.length) { o.state = 'ng'; continue; }
+      var gk = Object.keys(gs);
+      o.s = Math.min.apply(null, s); o.e = Math.max.apply(null, e); o.g = gk.join('・');
+      if (o.e <= now) { o.state = 'end'; continue; } // 販売が終わった行は外す（シートには残してよい）
+      if (gk.length !== 1) { o.errs.push('商品の購入グループがそろっていない（' + gk.join('・') + '）'); o.state = 'ng'; continue; }
+      if (o.g === NORMAL) { o.errs.push('購入グループが通常商品（' + NORMAL + '）。予約商品など専用のグループに入れる'); o.state = 'ng'; continue; }
+      o.state = o.s > now ? 'soon' : 'on';
+      (GR[o.g] = GR[o.g] || []).push(o);
+    }
+    var mine = [].concat.apply([], list.map(function (o) { return o.c || []; }));
+    var base = await readGroup(NORMAL), minLt = Math.max(+base.lt2 || 0, 1), groups = [], gerr = [];
+    for (var g in GR) {
+      var rows = GR[g], info = await readGroup(g), st = await stockOf(g);
+      var other = (await goods('rules', g)).filter(function (r) { return r[2] === g && (!r[46] || endMs(r[46]) > now) && (st[r[0]] || 0) > 0 && !mine.some(function (c) { return hit(r[0], c); }); });
+      if (other.length) { gerr.push('購入グループ ' + g + '（' + info.name + '）に、シートにない販売中の商品がある：' + other.slice(0, 3).map(function (r) { return r[0]; }).join('・') + (other.length > 3 ? ' ほか' + (other.length - 3) + '件' : '') + '。その商品もシートに書くか、今回の商品を別の購入グループに分ける'); continue; }
+      var lt2 = Math.min.apply(null, rows.map(function (b) { var n = dnum(b.from) - jstDay(b.e - 60000) - 1; return n >= 0 ? n : minLt; }));
+      var cnt = Math.max.apply(null, rows.map(function (b) { return dnum(b.to) - Math.max(jstDay(b.s), jstDay(now)) - lt2; }));
+      rows.forEach(function (b) { if (dnum(b.to) < jstDay(b.e - 60000) + lt2 + 1) { b.errs.push('販売最終日の注文で選べる日がない。お届け日（まで）を ' + dstr(jstDay(b.e - 60000) + lt2 + 1) + ' 以降にするか、掲載終了を早める'); b.state = 'ng'; } });
+      if (cnt < 1) { gerr.push('購入グループ ' + g + '：お届け日（まで）が近すぎる'); continue; }
+      groups.push({ g: g, name: info.name, lt2: lt2, cnt: cnt });
+    }
+    return { groups: groups, gerr: gerr };
+  }
+
+  function show(list, plan) {
+    LIST = list; PLAN = plan;
+    var ST = { on: '<span class="ok">販売中</span>', soon: '販売前', end: '<span class="mu">販売終了（外す）</span>', ng: '<span class="ng">直してください</span>' };
+    var gname = {}; plan.groups.forEach(function (x) { gname[x.g] = x.name; });
+    var html = '<table><tr><th>行</th><th>商品</th><th>お届け日</th><th>購入グループ</th><th>状態</th></tr>' + list.map(function (o) {
+      return '<tr><td>' + o.n + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br><span class="mu">' + esc(o.c.join(', ')) + '</span></td><td>' + esc(o.from) + ' 〜 ' + esc(o.to) + '</td><td>' + esc(o.g || '') + (gname[o.g] ? '<br><span class="mu">' + esc(gname[o.g]) + '</span>' : '') + '</td><td>' + (ST[o.state] || '') +
+        (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td></tr>';
+    }).join('') + '</table>';
+    var bad = list.some(function (o) { return o.state === 'ng'; }) || plan.gerr.length, live = list.filter(function (o) { return o.state === 'on' || o.state === 'soon'; });
+    $('.list').innerHTML = html + (plan.gerr.length ? '<div class="ng" style="margin-top:6px">' + plan.gerr.map(esc).join('<br>') + '</div>' : '') +
+      '<div style="margin-top:6px">' + (bad ? '<span class="ng">シートを直して、コピーし直してください（何も変えていません）</span>' : '反映すると、注文画面で日付を絞るのは ' + live.length + ' 行（シートにない商品は絞らない）') + '</div>' +
+      '<button class="go"' + (bad || !live.length ? ' disabled' : '') + '>' + (STG ? 'stg に反映' : '本番に反映') + '</button><button class="re">貼り直す</button>';
+    $('.re').onclick = function () { ask(); };
+    $('.go').onclick = go;
+  }
+
+  async function go() {
     var btn = $('.go'); btn.disabled = true; $('.msg').innerHTML = '<span class="mu">反映中…（1分ほど）</span>';
     try {
-      var p = await check(); if (p.err) throw new Error(p.err);
       var GN = {}, icon = '';
-      for (var x of p.groups) {
+      for (var x of PLAN.groups) {
         var g = await readGroup(x.g), fd = fdOf(g.f);
         fd.set('use_delivery_date', '1'); fd.set('leadtime2', String(x.lt2)); fd.set('date_dispcount', String(x.cnt));
         fd.set('cmdUpdate', g.f.querySelector('[name=cmdUpdate]').value);
@@ -246,11 +276,27 @@
         var chk = await readGroup(x.g); if (chk.lt2 !== String(x.lt2) || chk.cnt !== String(x.cnt)) throw new Error('購入グループ ' + x.g + ' が更新されていない');
         GN[x.g] = chk.name; icon = icon || chk.icon;
       }
-      await upload('js/usr/', 'sis_hb.js', hbScript(p.bags, icon));
+      var live = LIST.filter(function (o) { return o.state === 'on' || o.state === 'soon'; });
+      await upload('js/usr/', 'sis_hb.js', hbScript(live, icon));
       await loader();
-      $('.msg').innerHTML = '<div class="ok">反映しました</div><div>' + p.bags.map(function (b) { return esc(b.name) + (GN[b.g] ? '（' + esc(GN[b.g]) + '）' : '') + '：' + md(dnum(b.from)) + '〜' + md(dnum(b.to)) + 'だけ選べる'; }).join('<br>') + '</div>';
-    } catch (e) { log(e.message); $('.msg').innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; }
-    btn.disabled = false;
-  };
-  render();
+      $('.msg').innerHTML = '<div class="ok">反映しました</div><div>' + live.map(function (b) { return esc(b.name) + '：' + md(dnum(b.from)) + '〜' + md(dnum(b.to)) + 'だけ選べる'; }).join('<br>') + '</div><div class="mu">注文画面で選べる日を確かめてください</div>';
+    } catch (e) { log(e.message); $('.msg').innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; btn.disabled = false; }
+  }
+
+  function ask(msg) {
+    $('.list').innerHTML = ''; $('.msg').innerHTML = '';
+    $('.in').innerHTML = '<div style="padding:8px;background:#fff8e1;border-radius:6px">' + (msg ? '<div class="ng">' + esc(msg) + '</div>' : '') +
+      '配送日の依頼シートの「配送日」タブで、どこか1マスを選んで <b>Cmd＋A → Cmd＋C</b>、この下の欄に <b>Cmd＋V</b>。</div><textarea placeholder="ここに貼り付け（Cmd＋V）"></textarea>';
+    var ta = $('textarea'); ta.focus(); ta.oninput = function () { start(ta.value); };
+  }
+  async function start(text) {
+    var list; try { list = read(text); } catch (e) { return ask(e.message); }
+    if (!list.length) return ask('商品の行が1行もない');
+    $('.in').innerHTML = ''; $('.list').innerHTML = '<span class="mu">商品登録を確認中…</span>';
+    try { show(list, await check(list)); } catch (e) { $('.list').innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; }
+  }
+  if (!/office\.seesplanning\.mercart-(stg|bo)\.net/.test(location.hostname)) { $('.in').innerHTML = '<div class="ng">BO（stg か本番）の画面で押してください</div>'; return; }
+  (navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : Promise.reject()).then(function (t) {
+    if (/商品コード/.test(t) && /お届け日/.test(t)) start(t); else ask();
+  }, function () { ask(); });
 })();
