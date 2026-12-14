@@ -235,7 +235,7 @@
         if (x.g === NORMAL) continue;
         var rows = (await goods('rules', x.g)).filter(function (r) { return r[2] === x.g; });
         var st = rows.length ? await stockOf(x.g) : {}, items = rows.map(function (r) { return item(r, st); });
-        var lv = R.find(function (r) { return r.g === x.g; }) || R.find(function (r) { return !r.g && r.c.some(function (c) { return items.some(function (i) { return hit(i.code, c); }); }); });
+        var lv = R.find(function (r) { return r.g === x.g; }) || R.find(function (r) { return !r.g && r.c.some(function (c) { return items.some(function (i) { return i.state !== 'end' && hit(i.code, c); }); }); }); // 古い形式（グループ番号なし）は、販売が終わっていない商品が当たるときだけ
         list.push({ g: x.g, name: x.name, items: items, live: lv ? { f: lv.f, t: lv.t } : null, from: lv ? iso(lv.f) : '', to: lv ? iso(lv.t) : '', add: [], del: {}, open: false });
       }
       G = list; render();
