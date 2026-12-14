@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var VER = 'ポップアップ反映 v1.5.2 (2026-12-14)';
+  var VER = 'ポップアップ反映 v1.5.3 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
@@ -184,7 +184,7 @@
       var data = { at: iso(new Date()), env: STG ? 'stg' : 'prod', rules: rows.map(rule) };
       var text = '/* SIS ポップアップ（ポップアップ依頼シート→［ポップアップ反映］が書き出し。手で直さない） */\nwindow.SIS_POPUP=' + JSON.stringify(data) + ';\n';
       await upload('js/usr/', 'sis_popup.js', text);
-      $('.msg').innerHTML = '<div class="ok">反映しました（' + rows.length + '件）</div>' + (rows.length && !STG ? '<div class="mu">本番は開始日時に自動で出る。事前の見た目確認はstgで</div>' : rows.length ? '<div>見た目を確かめる（開始の1分後として表示）：</div><ul>' + rows.map(function (o) { return '<li><a href="' + esc(preview(o)) + '" target="_blank">' + esc(o.name || o.id) + '</a></li>'; }).join('') + '</ul>' : '');
+      $('.msg').innerHTML = '<div class="ok">反映しました（' + rows.length + '件）</div>' + (rows.length && STG ? '<div>見た目を確かめる（開始の1分後として表示）：</div><ul>' + rows.map(function (o) { return '<li><a href="' + esc(preview(o)) + '" target="_blank">' + esc(o.name || o.id) + '</a></li>'; }).join('') + '</ul>' : '');
     } catch (e) { $('.msg').innerHTML = '<div class="ng">止まりました：' + esc(e.message) + '</div>'; b.disabled = false; }
   }
   function ask(msg) {
