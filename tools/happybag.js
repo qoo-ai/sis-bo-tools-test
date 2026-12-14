@@ -176,7 +176,7 @@
     if (!chk || chk[2] !== g) throw new Error(code + ' の購入グループが変わっていない');
   }
   var hit = function (code, c) { return code === c || code.indexOf(c + '-') === 0; };
-  function endMs(s) { var t = tms(s); return /\d:\d/.test(s) ? t : t + 864e5; } // 日付だけならその日の終わりまで
+  function endMs(s) { return tms(s); } // 書き出しで時刻が出ないのは 0:00（商品の編集画面の掲載終了「2026/12/14 00:00:00」が「2026/12/14」と出る）
 
   async function stockOf(g) { // 購入グループの商品の在庫数（商品コード→数）
     var G = new URLSearchParams([['table', 'tmpgoodsstock'], ['rules', g], ['format', 'CSV'], ['header', '1'], ['export.x', '実行']]);
