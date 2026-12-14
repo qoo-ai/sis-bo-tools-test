@@ -8,11 +8,11 @@
  */
 (function () {
   'use strict';
-  var VER = 'ポップアップ反映 v1.4.1 (2026-12-14)';
+  var VER = 'ポップアップ反映 v1.5 (2026-12-14)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var SHOP = STG ? 'https://shop.seesplanning.mercart-stg.net' : 'https://drugstores-shop.com';
-  var FRONT_REF = '0459571c36b202043a09d4e3eff0d3ab84665ffc'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
+  var FRONT_REF = '0fa50a7fa486b78924c62767ebee5219bd98532c'; // stg の確認リンクで使う店舗画面JSの版（本番に入るまで）
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
 
   var old = document.getElementById('sispop'); if (old) old.remove();
@@ -84,6 +84,7 @@
       o.pageTxt = p; if (p !== '全ページ') { o.pages = []; p.split(/[、,]/).forEach(function (k) { k = k.trim(); if (!PAGES[k]) o.errs.push('出すページ「' + k + '」は選べない'); else o.pages.push(PAGES[k]); }); }
       o.freqTxt = f; o.freq = FREQ[f]; if (!o.freq) o.errs.push('頻度「' + f + '」は選べない');
       o.btn = b === 'なし' ? '' : (b || null); o.btnTxt = b === 'なし' ? '出さない' : (b || '詳しく見る');
+      o.cd = /^(true|✓|✔|○|〇|あり|する|1)$/i.test(col(r, 'カウントダウン')); // チェックボックスは TRUE/FALSE で貼られる
       var now = new Date(); o.state = o.errs.length ? 'ng' : now >= o.to ? 'end' : now >= o.from ? 'on' : 'soon';
       o.id = hash((o.name || '') + '|' + s);
       return o;
@@ -92,6 +93,7 @@
   function rule(o) {
     var r = { id: o.id, type: 'banner', name: o.name, from: iso(o.from), to: iso(o.to), img: o.img, url: o.url, freq: o.freq };
     if (o.btn === '') r.btn = ''; else if (o.btn) r.btn = o.btn;
+    if (o.cd) r.cd = 1;
     if (o.pages) r.pages = o.pages;
     Object.assign(r, o.who);
     return r;
@@ -130,7 +132,7 @@
     var ST = { on: '<span class="ok">表示中</span>', soon: '予定', end: '<span class="mu">終了（書き出さない）</span>', ng: '<span class="ng">直してください</span>' };
     var html = '<table><tr><th>順</th><th>画像</th><th>名前・期間</th><th>出す人・ページ・頻度</th><th>遷移先・下の一言</th><th>状態</th><th>見た目</th></tr>' + list.map(function (o) {
       return '<tr><td>' + o.n + '</td><td>' + (o.img ? '<a href="' + esc(o.img) + '" target="_blank"><img src="' + esc(shown(o.img)) + '" alt="画像を開く" referrerpolicy="no-referrer" onerror="this.outerHTML=\'画像を開く\'"></a>' : '') + '</td><td><b>' + esc(o.name || '（名前なし）') + '</b><br>' + (o.from ? jp(o.from) : '?') + ' 〜 ' + (o.to ? jp(o.to) : '?') + '</td>' +
-        '<td>' + esc(o.whoTxt) + '<br>' + esc(o.pageTxt) + '<br>' + esc(o.freqTxt) + '</td><td>' + esc(o.url || '') + '<br><span class="mu">' + esc(o.btnTxt) + '</span></td><td>' + ST[o.state] + (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td><td>' + (o.img && o.state !== 'ng' ? '<button class="pv" data-n="' + o.n + '" style="margin:0;padding:4px 10px">プレビュー</button>' : '') + '</td></tr>';
+        '<td>' + esc(o.whoTxt) + '<br>' + esc(o.pageTxt) + '<br>' + esc(o.freqTxt) + '</td><td>' + esc(o.url || '') + '<br><span class="mu">' + esc(o.btnTxt) + (o.cd ? '・カウントダウンあり' : '') + '</span></td><td>' + ST[o.state] + (o.errs.length ? '<div class="ng" style="font-weight:normal">' + o.errs.map(esc).join('<br>') + '</div>' : '') + '</td><td>' + (o.img && o.state !== 'ng' ? '<button class="pv" data-n="' + o.n + '" style="margin:0;padding:4px 10px">プレビュー</button>' : '') + '</td></tr>';
     }).join('') + '</table>';
     var bad = list.filter(function (o) { return o.state === 'ng'; }).length, live = list.filter(function (o) { return o.state === 'on' || o.state === 'soon'; }).length;
     $('.list').innerHTML = html + '<div style="margin-top:6px">' + (bad ? '<span class="ng">赤い行を直して、シートをコピーし直してください</span>' : '書き出すのは ' + live + ' 件（上の行ほど優先）') + '</div>' +
@@ -146,7 +148,14 @@
         '<span style="position:absolute;top:-46px;right:0;width:36px;height:36px;border-radius:50%;background:#fff;color:#2b2420;font-size:20px;line-height:36px;text-align:center">×</span>' +
         '<a href="' + esc(o.url) + '" target="_blank" style="display:block;background:#fff;border-radius:14px;overflow:hidden;text-decoration:none">' +
         '<img src="' + esc(shown(o.img)) + '" referrerpolicy="no-referrer" style="display:block;width:100%;height:auto" onerror="this.outerHTML=\'<div style=&quot;padding:40px 10px;color:#888;font-size:12px&quot;>この画面では画像を出せない（stg の店舗に同じ画像がない）</div>\'">' +
-        (o.btn === '' ? '' : '<span style="display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700">' + esc(o.btn || '詳しく見る') + ' ›</span>') + '</a></div>';
+        (o.cd ? cdBar(w > 400) : o.btn === '' ? '' : '<span style="display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700">' + esc(o.btn || '詳しく見る') + ' ›</span>') + '</a></div>';
+    };
+    var cdBar = function (pc) { // 店舗画面（front/app.js の .sis-pcd）と同じ寸法
+      return '<span style="display:flex;align-items:center;gap:' + (pc ? 20 : 10) + 'px;padding:10px ' + (pc ? 20 : 12) + 'px;background:#d7261e">' +
+        '<svg viewBox="0 0 24 24" width="' + (pc ? 40 : 24) + '" height="' + (pc ? 40 : 24) + '" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2"></path><path d="M5 4 2.5 6.5M19 4l2.5 2.5"></path></svg>' +
+        '<span style="flex:1 1 auto;display:flex;justify-content:center;background:#fff;border-radius:8px;padding:6px ' + (pc ? 28 : 16) + 'px 8px"><span style="display:flex;flex-direction:column;gap:2px"><small style="font-size:11px;font-weight:700;color:#b0201a;line-height:1.4">終了まであと</small>' +
+        '<span class="cdt" data-pc="' + (pc ? 1 : 0) + '" style="display:flex;align-items:baseline;gap:2px;color:#2b2420;font-size:' + (pc ? 15 : 11) + 'px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap"></span></span></span>' +
+        (o.btn === '' ? '' : '<span style="flex:1 1 auto;min-width:0;display:flex;justify-content:center"><span style="display:inline-flex;align-items:center;height:' + (pc ? 44 : 36) + 'px;padding:0 ' + (pc ? 22 : 10) + 'px;border-radius:22px;background:#fff;color:#d7261e;font-size:13px;font-weight:700;white-space:nowrap;flex-shrink:0">' + esc(o.btn || '詳しく見る') + ' ›</span></span>') + '</span>';
     };
     var frame = function (label, w, h, cw) {
       return '<div><div style="font-weight:bold;margin-bottom:6px">' + label + '</div><div style="width:' + w + 'px;height:' + h + 'px;background:#877f85;border:1px solid #ccc;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden">' + card(cw) + '</div></div>';
@@ -157,7 +166,14 @@
       '<div style="display:flex;justify-content:space-between;gap:20px;margin-bottom:10px"><b>プレビュー：' + esc(o.name || '') + '</b><a href="#" class="c" style="color:#222;text-decoration:none;font-size:18px">×</a></div>' +
       '<div style="display:flex;gap:24px;align-items:flex-start">' + frame('PC', 760, 560, 640) + frame('スマホ', 375, 667, 343) + '</div>' +
       '<div class="mu" style="margin-top:8px">店舗画面と同じ大きさ・形で出した見本。画像を押すと遷移先が開く。×・出す人・頻度の動きは反映後の確認リンクで見る</div></div>';
-    el.querySelector('.c').onclick = function (e) { e.preventDefault(); el.remove(); };
+    var iv, tk = function () { // 終了までの残り時間（店舗と同じく1秒ごと）
+      if (!el.isConnected) return clearInterval(iv);
+      var s = Math.max(0, Math.floor((o.to - Date.now()) / 1000)), d = Math.floor(s / 86400), p = function (n) { return String(n).padStart(2, '0'); };
+      [].forEach.call(el.querySelectorAll('.cdt'), function (t) { var b = function (n) { return '<b style="font-size:' + (t.getAttribute('data-pc') === '1' ? 34 : 20) + 'px;color:#d7261e">' + n + '</b>'; };
+        t.innerHTML = (d ? b(d) + '日' : '') + b(Math.floor(s % 86400 / 3600)) + '時間' + b(p(Math.floor(s % 3600 / 60))) + '分' + b(p(s % 60)) + '秒'; });
+    };
+    if (o.cd) { tk(); iv = setInterval(tk, 1000); }
+    el.querySelector('.c').onclick = function (e) { e.preventDefault(); clearInterval(iv); el.remove(); };
     el.onclick = function (e) { if (e.target === el) el.remove(); };
     document.body.appendChild(el);
   }
