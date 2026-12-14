@@ -148,10 +148,16 @@
     if (v('rules') !== g) throw new Error('購入グループ（' + g + '）が見つからない');
     return { f: f, name: v('name'), lt2: v('leadtime2'), cnt: v('date_dispcount'), icon: v('icon1') };
   }
+  async function expText(G) { // 商品の書き出し。該当なしは null（本番は UTF-8 の画面で「該当データがありません」と返る）
+    var b = await (await fetch(BO + '/import/exp_goods.aspx', { method: 'POST', body: G, credentials: 'include' })).arrayBuffer();
+    var t = new TextDecoder('shift_jis').decode(b);
+    if (/該当データがありません/.test(t) || /該当データがありません/.test(new TextDecoder('utf-8').decode(b))) return null;
+    return t;
+  }
   async function goods(k, val) { // 商品登録を書き出して読む（k＝goods：商品コード／rules：購入グループ）。該当なしは空
     var G = new URLSearchParams([['table', 'tmpgoods'], [k, val], ['format', 'CSV'], ['header', '1'], ['export.x', '実行']]);
-    var t = new TextDecoder('shift_jis').decode(await (await fetch(BO + '/import/exp_goods.aspx', { method: 'POST', body: G, credentials: 'include' })).arrayBuffer());
-    if (/該当データがありません/.test(t)) return [];
+    var t = await expText(G);
+    if (t === null) return [];
     var q = parseCSV(t);
     if (!q[0] || q[0][0] !== '商品コード') throw new Error('商品を読めない（ログイン切れの可能性）');
     return q.slice(1);
@@ -181,8 +187,8 @@
 
   async function stockOf(g) { // 購入グループの商品の在庫数（商品コード→数）
     var G = new URLSearchParams([['table', 'tmpgoodsstock'], ['rules', g], ['format', 'CSV'], ['header', '1'], ['export.x', '実行']]);
-    var t = new TextDecoder('shift_jis').decode(await (await fetch(BO + '/import/exp_goods.aspx', { method: 'POST', body: G, credentials: 'include' })).arrayBuffer());
-    var m = {}; if (/該当データがありません/.test(t)) return m;
+    var t = await expText(G);
+    var m = {}; if (t === null) return m;
     var q = parseCSV(t); if (!q[0] || q[0][0] !== '商品コード') throw new Error('在庫を読めない（ログイン切れの可能性）');
     q.slice(1).forEach(function (r) { m[r[0]] = +r[1] || 0; }); return m;
   }
