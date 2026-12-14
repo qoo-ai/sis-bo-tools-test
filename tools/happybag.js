@@ -244,7 +244,9 @@
 
   /* ---------- 画面 ---------- */
   var ST = { on: '<span class="ok">販売中</span>', soon: '販売前', end: '<span class="mu">終了</span>' };
-  function dt(s) { var m = String(s || '').match(/\d{4}\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/); return m ? (+m[1]) + '/' + (+m[2]) + (m[3] && (+m[3] || +m[4]) ? ' ' + (+m[3]) + ':' + m[4] : '') : '—'; }
+  var YEAR = new Date().getFullYear();
+  function dt(s) { var m = String(s || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/); return m ? (+m[1] !== YEAR ? m[1] + '/' : '') + (+m[2]) + '/' + (+m[3]) + (m[4] && (+m[4] || +m[5]) ? ' ' + (+m[4]) + ':' + m[5] : '') : '—'; }
+  var MAXROW = 8;
   function row(x, i, kind) {
     var cls = kind === 'del' ? ' class="del"' : '';
     return '<tr' + cls + '><td>' + esc(i.code) + (kind === 'add' ? ' <span class="tag">追加</span>' : '') + '</td><td>' + esc(String(i.name || '').slice(0, 34)) + '</td><td>' + dt(i.sTxt) + '〜' + (i.eTxt ? dt(i.eTxt) : 'なし') + '</td><td>' + (ST[i.state] || '') + (i.stock === 0 ? ' <span class="mu">在庫0</span>' : '') + '</td><td>' +
@@ -255,7 +257,8 @@
       var act = x.items.filter(function (i) { return i.state !== 'end'; }), ended = x.items.filter(function (i) { return i.state === 'end'; });
       var now = x.live ? '<span class="ok">反映中 ' + dt(x.live.f.replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3')) + '〜' + dt(x.live.t.replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3')) + '</span>' : '<span class="mu">期間なし</span>';
       return '<div class="grp" data-gi="' + gi + '"><div class="gh"><b>' + esc(x.g) + '</b> ' + esc(x.name) + '<span class="sp"></span>選べる期間 <input type="date" class="f" value="' + x.from + '"> 〜 <input type="date" class="t" value="' + x.to + '"> <a href="#" class="clr">消す</a> ' + now + '</div>' +
-        '<table>' + act.map(function (i) { return row(x, i, x.del[i.code] ? 'del' : ''); }).join('') + x.add.map(function (i) { return row(x, i, 'add'); }).join('') +
+        '<table>' + (x.all ? act : act.slice(0, MAXROW)).map(function (i) { return row(x, i, x.del[i.code] ? 'del' : ''); }).join('') +
+        (act.length > MAXROW ? '<tr><td colspan="5"><a href="#" class="more">' + (x.all ? '閉じる' : 'ほか ' + (act.length - MAXROW) + '件を表示') + '</a></td></tr>' : '') + x.add.map(function (i) { return row(x, i, 'add'); }).join('') +
         (!act.length && !x.add.length ? '<tr><td colspan="5" class="mu">販売中・販売前の商品なし</td></tr>' : '') +
         (ended.length ? '<tr><td colspan="5"><a href="#" class="tog">終了 ' + ended.length + '件' + (x.open ? 'を閉じる' : 'を表示') + '</a></td></tr>' + (x.open ? ended.map(function (i) { return row(x, i, ''); }).join('') : '') : '') +
         '</table><div class="addl"><input class="ac" placeholder="商品コード（親コード可）"> <a href="#" class="addb">追加</a> <span class="am"></span></div></div>';
@@ -268,6 +271,7 @@
     var gEl = a.closest('.grp'); if (!gEl) return; ev.preventDefault();
     var x = G[+gEl.getAttribute('data-gi')]; sync();
     if (a.classList.contains('tog')) x.open = !x.open;
+    else if (a.classList.contains('more')) x.all = !x.all;
     else if (a.classList.contains('clr')) { x.from = ''; x.to = ''; }
     else if (a.dataset.del) x.del[a.dataset.del] = 1;
     else if (a.dataset.undoDel) delete x.del[a.dataset.undoDel];
