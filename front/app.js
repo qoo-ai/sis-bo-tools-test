@@ -265,7 +265,7 @@
     '.sis-mhd .sis-tag{position:relative;z-index:1;background:#fff;color:var(--sis-tone,var(--sis-cd))}',
     '.sis-modal h3{margin:8px 0 0;font-size:22px;line-height:1.4;color:var(--sis-ink);font-weight:800;position:relative;z-index:1}',
     '.sis-modal h3 em{font-style:normal;color:var(--sis-tone,var(--sis-cd))}',
-    '.sis-modal.sis-pban{background:transparent;box-shadow:none;overflow:visible;border-radius:0;max-height:none}.sis-pc .sis-modal.sis-pban{max-width:640px}.sis-pban .sis-pb{display:block;background:#fff;border-radius:14px;overflow:hidden;text-decoration:none}.sis-pban .sis-pb img{display:block;width:100%;height:auto}.sis-pban .sis-pb-go{display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700}.sis-modal.sis-pban>.sis-x{top:-46px;right:0;background:#fff;color:#2b2420;opacity:1}'+'.sis-mimg{display:block}.sis-mimg img{width:100%;display:block}.sis-mhd.sis-mhd-s{padding:14px 24px 4px;background:#fff}.sis-mhd.sis-mhd-s:before,.sis-mhd.sis-mhd-s:after{display:none}.sis-mhd-s .sis-tag{background:var(--sis-tonel,var(--sis-cl))}',
+    '.sis-modal.sis-pban{background:transparent;box-shadow:none;overflow:visible;border-radius:0;max-height:none}.sis-pc .sis-modal.sis-pban{max-width:640px}.sis-pban .sis-pb{display:block;background:#fff;border-radius:14px;overflow:hidden;text-decoration:none}.sis-pban .sis-pb img{display:block;width:100%;height:auto}.sis-pban .sis-pb-go{display:flex;align-items:center;justify-content:center;height:44px;color:#c4561a;font-size:14px;font-weight:700}.sis-modal.sis-pban>.sis-x{top:-46px;right:0;background:#fff;color:#2b2420;opacity:1}'+'.sis-pban .sis-pcd{display:flex;align-items:center;gap:20px;padding:10px 20px;background:#d7261e}.sis-pban .sis-pcd svg{flex-shrink:0;width:40px;height:40px}.sis-pban .sis-pcd-box{flex:1 1 auto;display:flex;justify-content:center;background:#fff;border-radius:8px;padding:6px 28px 8px}.sis-pban .sis-pcd-in{display:flex;flex-direction:column;gap:2px}.sis-pban .sis-pcd-in small{font-size:11px;font-weight:700;color:#b0201a;line-height:1.4}.sis-pban .sis-pcd-t{display:flex;align-items:baseline;gap:2px;color:#2b2420;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}.sis-pban .sis-pcd-t b{font-size:34px;color:#d7261e}.sis-pban .sis-pcd-bw{flex:1 1 auto;min-width:0;display:flex;justify-content:center}.sis-pban .sis-pcd-go{display:inline-flex;align-items:center;height:44px;padding:0 22px;border-radius:22px;background:#fff;color:#d7261e;font-size:13px;font-weight:700;white-space:nowrap;flex-shrink:0}.sis-sp .sis-pban .sis-pcd{gap:10px;padding:10px 12px}.sis-sp .sis-pban .sis-pcd svg{width:24px;height:24px}.sis-sp .sis-pban .sis-pcd-box{padding:6px 16px 8px}.sis-sp .sis-pban .sis-pcd-t{font-size:11px}.sis-sp .sis-pban .sis-pcd-t b{font-size:20px}.sis-sp .sis-pban .sis-pcd-go{height:36px;padding:0 10px}'+'.sis-mimg{display:block}.sis-mimg img{width:100%;display:block}.sis-mhd.sis-mhd-s{padding:14px 24px 4px;background:#fff}.sis-mhd.sis-mhd-s:before,.sis-mhd.sis-mhd-s:after{display:none}.sis-mhd-s .sis-tag{background:var(--sis-tonel,var(--sis-cl))}',
     '.sis-mbd{padding:20px 24px 16px}.sis-mbd p{margin:8px 0;font-size:14px}',
     '.sis-x{position:absolute;top:10px;right:10px;width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.9);font-size:20px;line-height:36px;color:var(--sis-mu);cursor:pointer;z-index:3;padding:0}.sis-x:hover{background:#fff;color:var(--sis-ink)}',
     '.sis-perks{list-style:none;margin:0 0 16px;padding:0;text-align:left;display:flex;flex-direction:column;gap:8px}',
@@ -681,6 +681,22 @@
     return true;
   }
   function safeUrl(u, dflt) { u = String(u || ''); return /^(https:\/\/|\/(?!\/))/.test(u) ? u : dflt; } // ポップアップの遷移先・画像は https:// か同じサイト（/〜）だけ
+  function pcd(end, btn) { // カウントダウンの帯（依頼シートの「カウントダウン」に✓）：赤い帯に時計、白い枠に終了までの残り時間、右に白いボタン
+    return '<span class="sis-pcd"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2"></path><path d="M5 4 2.5 6.5M19 4l2.5 2.5"></path></svg>' +
+      '<span class="sis-pcd-box"><span class="sis-pcd-in"><small>終了まであと</small><span class="sis-pcd-t" data-end="' + (+end) + '"></span></span></span>' +
+      (btn === '' ? '' : '<span class="sis-pcd-bw"><span class="sis-pcd-go">' + esc(btn || '詳しく見る') + ' ›</span></span>') + '</span>';
+  }
+  function runPcd(m, close) { // 1秒ごとに残り時間を書き換え、0になったらポップアップを閉じる（終わったキャンペーンを出し続けない）
+    var t = m.querySelector('.sis-pcd-t[data-end]'); if (!t) return;
+    var end = +t.getAttribute('data-end'), p = function (n) { return String(n).padStart(2, '0'); }, iv;
+    function tk() {
+      if (!m.isConnected) return clearInterval(iv);
+      var s = Math.max(0, Math.floor((end - now()) / 1000)), d = Math.floor(s / 86400);
+      t.innerHTML = (d ? '<b>' + d + '</b>日' : '') + '<b>' + Math.floor(s % 86400 / 3600) + '</b>時間<b>' + p(Math.floor(s % 3600 / 60)) + '</b>分<b>' + p(s % 60) + '</b>秒';
+      if (!s) { clearInterval(iv); close('end'); }
+    }
+    tk(); iv = setInterval(tk, 1000);
+  }
   var POP = {
     line: function (r) {
       var v = ab('welcome');
@@ -701,7 +717,7 @@
     },
     banner: function (r) { if (!safeUrl(r.img, '')) return null; // バナーが主役：バナー（と下の一言）のどこを押しても遷移先へ。閉じるは枠外右上の×だけ
       return { cls: 'sis-pban', html: '<a class="sis-pb" href="' + esc(safeUrl(r.url, SHOP.salePage || '/')) + '" data-sis="go"><img src="' + esc(safeUrl(r.img, '')) + '" alt="' + esc(r.alt || r.title || '') + '">' +
-        (r.btn === '' ? '' : '<span class="sis-pb-go">' + esc(r.btn || '詳しく見る') + ' ›</span>') + '</a>', goal: 'click' };
+        (r.cd && r.to ? pcd(new Date(r.to), r.btn) : r.btn === '' ? '' : '<span class="sis-pb-go">' + esc(r.btn || '詳しく見る') + ' ›</span>') + '</a>', goal: 'click', end: r.cd && r.to ? new Date(r.to) : null };
     },
     coupon: function (r) {
       var c = coupon(r.coupon);
@@ -722,7 +738,7 @@
         SIS.popupPending = false;
         var c = POP[r.type](r); if (!c) return;
         var m = modal('popup', c.html, { force: !!forced, cls: c.cls });
-        if (!m) return; ls('popupAt', Date.now()); if (r.freq === 'once') ls('popOnce_' + r.id, 1); if (r.freq === 'visit') ss('popVisit_' + r.id, 1); track('popup', 'show', { sis_label: r.id });
+        if (!m) return; if (c.end) runPcd(m, m.sisClose); ls('popupAt', Date.now()); if (r.freq === 'once') ls('popOnce_' + r.id, 1); if (r.freq === 'visit') ss('popVisit_' + r.id, 1); track('popup', 'show', { sis_label: r.id });
         [].forEach.call(m.querySelectorAll('[data-sis="go"]'), function (go) { go.onclick = function () { track('popup', c.goal, { sis_label: r.id }); }; });
       }, forced ? 0 : (PC.delaySec || 3) * 1000);
     }).catch(function () { SIS.popupPending = false; });
