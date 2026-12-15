@@ -336,7 +336,7 @@
     p.drop.forEach(function (x) { li.push('配送期間を削除：' + esc(x.g + ' ' + x.name)); });
     var bad = p.errs.length, empty = !li.length;
     $('.foot').innerHTML = (bad ? '<div class="ng">' + p.errs.map(esc).join('<br>') + '</div>' : '') +
-      (empty ? '<span class="mu">変更なし</span>' : '<b>反映する内容</b><br>' + li.join('<br>')) + '<div class="msg"></div>';
+      (empty ? (bad ? '' : '<span class="mu">変更なし</span>') : '<b>反映する内容</b><br>' + li.join('<br>')) + '<div class="msg"></div>';
     $('.go').disabled = !!(bad || empty);
   }
   async function go() {
