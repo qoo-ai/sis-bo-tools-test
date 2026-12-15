@@ -360,12 +360,14 @@
         var chk = await readGroup(x.g); if ((x.lt2 != null && (chk.lt2 !== String(x.lt2) || chk.cnt !== String(x.cnt))) || (x.name && chk.name !== x.name)) throw new Error('購入グループ ' + x.g + ' が更新されていない');
         icon = icon || chk.icon;
       }
-      say('注文画面の日付ファイルを置いています…');
-      await upload('js/usr/', 'sis_hb.js', hbScript(p.bags, icon));
-      say('注文画面に読み込ませています…（1分ほど）');
-      await loader();
-      var R = await liveR();
-      if (R.length !== p.bags.length || !p.bags.every(function (b) { return R.some(function (r) { return r.g === b.g && r.f === dstr(dnum(b.from)).replace(/\D/g, ''); }); })) throw new Error('日付ファイルが反映されていない');
+      if (p.moves.length || p.drop.length || p.bags.some(function (b) { return !b.same; })) { // 期間・商品が変わったときだけ日付ファイルを置き直す
+        say('注文画面の日付ファイルを置いています…');
+        await upload('js/usr/', 'sis_hb.js', hbScript(p.bags, icon));
+        say('注文画面に読み込ませています…（1分ほど）');
+        await loader();
+        var R = await liveR();
+        if (R.length !== p.bags.length || !p.bags.every(function (b) { return R.some(function (r) { return r.g === b.g && r.f === dstr(dnum(b.from)).replace(/\D/g, ''); }); })) throw new Error('日付ファイルが反映されていない');
+      }
       await load();
       $('.foot').innerHTML = '<div class="ok">反映しました</div><div class="mu">注文画面で選べる日を確かめてください</div>'; $('.chk').disabled = false;
     } catch (e) { log(e.message); msg.innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; btn.disabled = false; $('.chk').disabled = false; }
