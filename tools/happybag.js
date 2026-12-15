@@ -1,5 +1,5 @@
 /* SIS 配送日の指定（福袋・予約商品）— #SP-1H
- * BOで開くと、購入グループごとに「選べる期間」と「入っている商品」が出る。期間を入れて［確認］→［反映］
+ * BOで開くと、購入グループごとに「配送期間」「グループ名」「入っている商品」が出る。直して［この内容で確認］→［反映］
  *  ・購入グループの期間は、そのグループで販売中・販売前の全商品にかかる（グループ単位）
  *  ・商品の追加：商品コードを入れるとそのグループへ移す。外す：通常商品（99999999）へ戻す
  *  ・今の設定はBOとサイトの日付ファイル（/js/usr/sis_hb.js）から毎回読み直す。ツール側には何も保存しない
@@ -8,7 +8,7 @@
  */
 (function () {
   'use strict';
-  var VER = '配送日の指定 v5.0 (2026-12-15)';
+  var VER = '配送日の指定 v5.1 (2026-12-15)';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
   var C1 = STG ? '#2b8a3e' : '#d9480f', C2 = STG ? '#ebfbee' : '#fff4e6';
@@ -24,9 +24,10 @@
     '#sishb .addl{padding:4px 10px 8px;font-size:12px}#sishb .addl input{width:220px;font-size:12px;padding:2px 4px}#sishb input[type=date]{font-size:12px}' +
     '#sishb .tag{background:#e7f5ff;color:#1971c2;border-radius:4px;padding:0 4px;font-size:11px}' +
     '#sishb .ok{color:#2b8a3e;font-weight:bold}#sishb .ng{color:#c92a2a;font-weight:bold}#sishb .mu{color:#868e96}#sishb a{color:#1971c2}' +
-    '#sishb .foot{position:sticky;bottom:0;background:#fff;padding:8px 12px;border-top:1px solid #eee}' +
+    '#sishb .foot{position:sticky;bottom:0;background:#fff;padding:8px 12px;border-top:1px solid #eee}#sishb .foot:empty{display:none}' +
+    '#sishb .hb{display:flex;align-items:center;gap:8px}#sishb .hd button{margin:0;padding:5px 12px;font-size:12px}#sishb button.chk{background:#1971c2;color:#fff;border:none;font-weight:bold}#sishb .nm{font-size:13px;width:200px;padding:2px 4px}' +
     '#sishb button{padding:7px 14px;margin:6px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sishb button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sishb button:disabled{opacity:.45;cursor:not-allowed}</style>' +
-    '<div class="hd"><span>SIS 配送日の指定（' + (STG ? 'stg 検証環境' : '本番') + '）</span><span title="' + VER + '"><a href="#" class="x" style="color:#222;text-decoration:none">×</a></span></div>' +
+    '<div class="hd"><span>SIS 配送日の指定（' + (STG ? 'stg 検証環境' : '本番') + '）</span><span class="hb"><button class="chk">この内容で確認</button><button class="go" disabled>' + (STG ? 'stg に反映' : '本番に反映') + '</button><a href="#" class="x" title="' + VER + '" style="color:#222;text-decoration:none">×</a></span></div>' +
     '<div class="bd"><div class="main"></div></div><div class="foot"></div>';
   document.body.appendChild(box);
   var $ = function (s) { return box.querySelector(s); };
@@ -234,7 +235,7 @@
   var iso = function (f) { return f ? f.slice(0, 4) + '-' + f.slice(4, 6) + '-' + f.slice(6, 8) : ''; };
   var G = [], PLAN = null;
   async function load() {
-    $('.main').innerHTML = '<span class="mu">読み込み中…</span>'; $('.foot').innerHTML = ''; PLAN = null;
+    $('.main').innerHTML = '<span class="mu">読み込み中…</span>'; $('.foot').innerHTML = ''; PLAN = null; $('.go').disabled = true;
     try {
       var gl = await groupList(), R = await liveR(), list = [];
       for (var x of gl) {
@@ -242,14 +243,14 @@
         var rows = (await goods('rules', x.g)).filter(function (r) { return r[2] === x.g; });
         var st = rows.length ? await stockOf(x.g) : {}, items = rows.map(function (r) { return item(r, st); });
         var lv = R.find(function (r) { return r.g === x.g; }) || R.find(function (r) { return !r.g && r.c.some(function (c) { return items.some(function (i) { return i.state !== 'end' && hit(i.code, c); }); }); }); // 古い形式（グループ番号なし）は、販売が終わっていない商品が当たるときだけ
-        list.push({ g: x.g, name: x.name, items: items, live: lv ? { f: lv.f, t: lv.t } : null, from: lv ? iso(lv.f) : '', to: lv ? iso(lv.t) : '', add: [], del: {}, open: false });
+        list.push({ g: x.g, name: x.name, newName: x.name, items: items, live: lv ? { f: lv.f, t: lv.t } : null, from: lv ? iso(lv.f) : '', to: lv ? iso(lv.t) : '', add: [], del: {}, open: false });
       }
       G = list; render();
     } catch (e) { $('.main').innerHTML = '<div class="ng">' + esc(e.message) + '</div>'; }
   }
 
   /* ---------- 画面 ---------- */
-  var ST = { on: '<span class="ok">販売中</span>', soon: '販売前', end: '<span class="mu">終了</span>' };
+  var ST = { on: '<span class="ok">販売中</span>', soon: '販売前', end: '<span class="mu">販売終了済</span>' };
   var YEAR = new Date().getFullYear();
   function dt(s) { var m = String(s || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/); return m ? (+m[1] !== YEAR ? m[1] + '/' : '') + (+m[2]) + '/' + (+m[3]) + (m[4] && (+m[4] || +m[5]) ? ' ' + (+m[4]) + ':' + m[5] : '') : '—'; }
   var MAXROW = 8;
@@ -261,17 +262,19 @@
   function render() {
     $('.main').innerHTML = G.map(function (x, gi) {
       var act = x.items.filter(function (i) { return i.state !== 'end'; }), ended = x.items.filter(function (i) { return i.state === 'end'; });
-      var now = x.live ? '<span class="ok">反映中 ' + dt(x.live.f.replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3')) + '〜' + dt(x.live.t.replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3')) + '</span>' : '<span class="mu">期間なし</span>';
-      return '<div class="grp" data-gi="' + gi + '"><div class="gh"><b>' + esc(x.g) + '</b> ' + esc(x.name) + '<span class="sp"></span>選べる期間 <input type="date" class="f" value="' + x.from + '"> 〜 <input type="date" class="t" value="' + x.to + '"> <a href="#" class="clr">消す</a> ' + now + '</div>' +
+      var now = x.live ? '<span class="ok">反映中 ' + dt(x.live.f.replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3')) + '〜' + dt(x.live.t.replace(/(\d{4})(\d\d)(\d\d)/, '$1/$2/$3')) + '</span>' : '<span class="mu">配送期間なし</span>';
+      return '<div class="grp" data-gi="' + gi + '"><div class="gh"><b>' + esc(x.g) + '</b> <input class="nm" value="' + esc(x.newName) + '" title="お客様の買い物かごに「' + esc(x.newName) + 'グループ」と表示"><span class="sp"></span>配送期間 <input type="date" class="f" value="' + x.from + '"> 〜 <input type="date" class="t" value="' + x.to + '"> <a href="#" class="clr">期間を削除</a> ' + now + '</div>' +
         '<table>' + (x.all ? act : act.slice(0, MAXROW)).map(function (i) { return row(x, i, x.del[i.code] ? 'del' : ''); }).join('') +
         (act.length > MAXROW ? '<tr><td colspan="5"><a href="#" class="more">' + (x.all ? '閉じる' : 'ほか ' + (act.length - MAXROW) + '件を表示') + '</a></td></tr>' : '') + x.add.map(function (i) { return row(x, i, 'add'); }).join('') +
         (!act.length && !x.add.length ? '<tr><td colspan="5" class="mu">販売中・販売前の商品なし</td></tr>' : '') +
-        (ended.length ? '<tr><td colspan="5"><a href="#" class="tog">終了 ' + ended.length + '件' + (x.open ? 'を閉じる' : 'を表示') + '</a></td></tr>' + (x.open ? ended.map(function (i) { return row(x, i, ''); }).join('') : '') : '') +
+        (ended.length ? '<tr><td colspan="5"><a href="#" class="tog">販売終了済 ' + ended.length + '件' + (x.open ? 'を閉じる' : 'を表示') + '</a></td></tr>' + (x.open ? ended.map(function (i) { return row(x, i, ''); }).join('') : '') : '') +
         '</table><div class="addl"><input class="ac" placeholder="商品コード（親コード可）"> <a href="#" class="addb">追加</a> <span class="am"></span></div></div>';
     }).join('');
-    $('.foot').innerHTML = '<button class="chk">確認</button><span class="pl"></span>';
-    $('.chk').onclick = check;
+    $('.main').insertAdjacentHTML('afterbegin', '<div class="mu" style="margin-bottom:8px">グループ名は、お客様の買い物かごに「〇〇グループ」と表示されます</div>');
   }
+  $('.chk').onclick = function () { check(); };
+  $('.go').onclick = function () { go(); };
+  box.addEventListener('input', function () { PLAN = null; $('.go').disabled = true; });
   box.addEventListener('click', async function (ev) {
     var a = ev.target.closest('a'); if (!a || !box.contains(a)) return;
     var gEl = a.closest('.grp'); if (!gEl) return; ev.preventDefault();
@@ -294,28 +297,29 @@
       });
       if (!n) { am.innerHTML = '<span class="mu">すでに入っている</span>'; render(); return; }
     } else return;
-    render(); PLAN = null;
+    render(); PLAN = null; $('.go').disabled = true;
   });
-  function sync() { [].slice.call(box.querySelectorAll('.grp')).forEach(function (el) { var x = G[+el.getAttribute('data-gi')]; x.from = el.querySelector('.f').value; x.to = el.querySelector('.t').value; }); }
+  function sync() { [].slice.call(box.querySelectorAll('.grp')).forEach(function (el) { var x = G[+el.getAttribute('data-gi')]; x.from = el.querySelector('.f').value; x.to = el.querySelector('.t').value; x.newName = el.querySelector('.nm').value.trim(); }); }
 
   /* ---------- 確認と反映 ---------- */
   async function plan() {
-    var base = await readGroup(NORMAL), minLt = Math.max(+base.lt2 || 0, 1), now = Date.now(), out = { moves: [], groups: [], bags: [], drop: [], errs: [] };
+    var base = await readGroup(NORMAL), minLt = Math.max(+base.lt2 || 0, 1), now = Date.now(), out = { moves: [], groups: [], bags: [], drop: [], names: [], errs: [] };
     for (var x of G) {
       x.add.forEach(function (i) { out.moves.push({ code: i.code, from: i.from, to: x.g }); });
       Object.keys(x.del).forEach(function (c) { out.moves.push({ code: c, from: x.g, to: NORMAL }); });
       var its = x.items.filter(function (i) { return !x.del[i.code]; }).concat(x.add).filter(function (i) { return i.state !== 'end'; });
       var f = x.from, t = x.to, tag = x.g + ' ' + x.name + '：';
+      if (!x.newName) out.errs.push(tag + 'グループ名を入れる'); else if (x.newName !== x.name) out.names.push({ g: x.g, from: x.name, to: x.newName });
       if (!f && !t) { if (x.live) out.drop.push(x); continue; }
-      if (!f || !t) { out.errs.push(tag + '期間を両方入れる'); continue; }
-      if (dnum(f) > dnum(t)) { out.errs.push(tag + '期間の「まで」が「から」より前'); continue; }
+      if (!f || !t) { out.errs.push(tag + '配送期間を両方入れる'); continue; }
+      if (dnum(f) > dnum(t)) { out.errs.push(tag + '配送期間の終わりが始まりより前'); continue; }
       if (!its.length) { if (x.live) out.drop.push(x); continue; }
       var lt2 = Math.min.apply(null, its.map(function (i) { var n = dnum(f) - jstDay(i.e - 60000) - 1; return n >= 0 ? n : minLt; }));
       var late = its.filter(function (i) { return dnum(t) < jstDay(i.e - 60000) + lt2 + 1; });
       if (late.length) { var lg = {}; late.forEach(function (i) { var k = isFinite(i.e) ? dstr(jstDay(i.e - 60000)) + 'まで販売' : '販売の終わりがない'; (lg[k] = lg[k] || []).push(i.code); });
-        Object.keys(lg).forEach(function (k) { var c = lg[k]; out.errs.push(tag + c[0] + (c.length > 1 ? ' ほか' + (c.length - 1) + '件' : '') + ' は' + k + '。期間の「まで」より後にも注文できるので、この期間にできない（外すか、期間を延ばす）'); }); continue; }
+        Object.keys(lg).forEach(function (k) { var c = lg[k]; out.errs.push(tag + c[0] + (c.length > 1 ? ' ほか' + (c.length - 1) + '件' : '') + ' は' + k + '。配送期間の終わりより後にも注文できるので、この期間にできない（外すか、配送期間を延ばす）'); }); continue; }
       var cnt = Math.max.apply(null, its.map(function (i) { return dnum(t) - Math.max(jstDay(isNaN(i.s) ? now : i.s), jstDay(now)) - lt2; }));
-      if (cnt < 1) { out.errs.push(tag + '期間の「まで」が近すぎる'); continue; }
+      if (cnt < 1) { out.errs.push(tag + '配送期間の終わりが近すぎる'); continue; }
       out.groups.push({ g: x.g, name: x.name, lt2: lt2, cnt: cnt });
       out.bags.push({ g: x.g, c: its.map(function (i) { return i.code; }), e: Math.max.apply(null, its.map(function (i) { return isFinite(i.e) ? i.e : 0; })), from: f, to: t, name: x.name, n: its.length,
         same: !!x.live && x.live.f === f.replace(/\D/g, '') && x.live.t === t.replace(/\D/g, '') && !x.add.length && !Object.keys(x.del).length });
@@ -323,32 +327,37 @@
     return out;
   }
   async function check() {
-    sync(); $('.pl').innerHTML = ' <span class="mu">確認中…</span>';
-    try { PLAN = await plan(); } catch (e) { $('.pl').innerHTML = ' <span class="ng">' + esc(e.message) + '</span>'; return; }
+    sync(); $('.go').disabled = true; $('.foot').innerHTML = '<span class="mu">確認中…</span>';
+    try { PLAN = await plan(); } catch (e) { $('.foot').innerHTML = '<span class="ng">' + esc(e.message) + '</span>'; return; }
     var p = PLAN, li = [];
+    p.names.forEach(function (n) { li.push('グループ名：' + esc(n.g) + ' ' + esc(n.from) + ' → ' + esc(n.to)); });
     p.moves.forEach(function (m) { li.push('商品を移す：' + esc(m.code) + '（' + esc(m.from) + ' → ' + esc(m.to) + '）'); });
-    p.bags.forEach(function (b) { if (!b.same) li.push('期間：' + esc(b.g + ' ' + b.name) + ' ' + md(dnum(b.from)) + '〜' + md(dnum(b.to)) + '（' + b.n + '商品）'); });
-    p.drop.forEach(function (x) { li.push('期間を外す：' + esc(x.g + ' ' + x.name)); });
+    p.bags.forEach(function (b) { if (!b.same) li.push('配送期間：' + esc(b.g + ' ' + b.name) + ' ' + md(dnum(b.from)) + '〜' + md(dnum(b.to)) + '（' + b.n + '商品）'); });
+    p.drop.forEach(function (x) { li.push('配送期間を削除：' + esc(x.g + ' ' + x.name)); });
     var bad = p.errs.length, empty = !li.length;
-    $('.foot').innerHTML = '<button class="chk">確認</button>' + (bad ? '<div class="ng">' + p.errs.map(esc).join('<br>') + '</div>' : '') +
-      '<div style="margin-top:6px">' + (empty ? '<span class="mu">変更なし</span>' : '<b>反映する内容</b><br>' + li.join('<br>')) + '</div>' +
-      '<button class="go"' + (bad || empty ? ' disabled' : '') + '>' + (STG ? 'stg に反映' : '本番に反映') + '</button><div class="msg"></div>';
-    $('.chk').onclick = check; $('.go').onclick = go;
+    $('.foot').innerHTML = (bad ? '<div class="ng">' + p.errs.map(esc).join('<br>') + '</div>' : '') +
+      (empty ? '<span class="mu">変更なし</span>' : '<b>反映する内容</b><br>' + li.join('<br>')) + '<div class="msg"></div>';
+    $('.go').disabled = !!(bad || empty);
   }
   async function go() {
-    var btn = $('.go'), msg = $('.msg'); btn.disabled = true;
+    var btn = $('.go'), msg = $('.msg') || $('.foot'); btn.disabled = true; $('.chk').disabled = true;
     var say = function (t) { msg.innerHTML = '<span class="mu">' + esc(t) + '</span>'; };
     try {
       var p = await plan(); if (p.errs.length) throw new Error(p.errs[0]);
       for (var m of p.moves) { say('商品を移しています…（' + m.code + '）'); await setGoodsRules(m.code, m.to); }
-      var icon = '';
-      for (var x of p.groups) {
+      var icon = '', SET = {};
+      p.names.forEach(function (n) { (SET[n.g] = SET[n.g] || {}).name = n.to; });
+      p.groups.forEach(function (x) { var o = SET[x.g] = SET[x.g] || {}; o.lt2 = x.lt2; o.cnt = x.cnt; });
+      for (var gk in SET) {
+        var x = SET[gk]; x.g = gk;
         say('購入グループ ' + x.g + ' を設定しています…');
         var g = await readGroup(x.g), fd = fdOf(g.f);
-        fd.set('use_delivery_date', '1'); fd.set('leadtime2', String(x.lt2)); fd.set('date_dispcount', String(x.cnt)); fd.set('cmdUpdate', g.f.querySelector('[name=cmdUpdate]').value);
+        if (x.name) fd.set('name', x.name);
+        if (x.lt2 != null) { fd.set('use_delivery_date', '1'); fd.set('leadtime2', String(x.lt2)); fd.set('date_dispcount', String(x.cnt)); }
+        fd.set('cmdUpdate', g.f.querySelector('[name=cmdUpdate]').value);
         var t = new DOMParser().parseFromString(await (await fetch(BO + '/rules/detail.aspx?Rules=' + x.g, { method: 'POST', body: fd, credentials: 'include' })).text(), 'text/html').body.textContent.replace(/\s+/g, ' ');
         var err = (t.match(/[^ ]{0,30}(入力して|できません|不正|エラー)[^ ]{0,30}/) || [''])[0]; if (err) throw new Error('購入グループ ' + x.g + ' を更新できない：' + err);
-        var chk = await readGroup(x.g); if (chk.lt2 !== String(x.lt2) || chk.cnt !== String(x.cnt)) throw new Error('購入グループ ' + x.g + ' が更新されていない');
+        var chk = await readGroup(x.g); if ((x.lt2 != null && (chk.lt2 !== String(x.lt2) || chk.cnt !== String(x.cnt))) || (x.name && chk.name !== x.name)) throw new Error('購入グループ ' + x.g + ' が更新されていない');
         icon = icon || chk.icon;
       }
       say('注文画面の日付ファイルを置いています…');
@@ -358,8 +367,8 @@
       var R = await liveR();
       if (R.length !== p.bags.length || !p.bags.every(function (b) { return R.some(function (r) { return r.g === b.g && r.f === dstr(dnum(b.from)).replace(/\D/g, ''); }); })) throw new Error('日付ファイルが反映されていない');
       await load();
-      $('.foot').innerHTML = '<div class="ok">反映しました</div><div class="mu">注文画面で選べる日を確かめてください</div><button class="chk">確認</button>'; $('.chk').onclick = check;
-    } catch (e) { log(e.message); msg.innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; btn.disabled = false; }
+      $('.foot').innerHTML = '<div class="ok">反映しました</div><div class="mu">注文画面で選べる日を確かめてください</div>'; $('.chk').disabled = false;
+    } catch (e) { log(e.message); msg.innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; btn.disabled = false; $('.chk').disabled = false; }
   }
   if (!/office\.seesplanning\.mercart-(stg|bo)\.net/.test(location.hostname)) { $('.main').innerHTML = '<div class="ng">BO（stg か本番）の画面で押してください</div>'; return; }
   load();
