@@ -107,9 +107,11 @@
     function cost(code) {
       if (code in CC) return CC[code];
       var v = BC[code] != null ? BC[code] : null, k = code;
+      if (v != null && PR[code] && v >= PR[code] / 1.1 * 0.9) { BAD[code] = v; v = null; } // BOの原価が通常価格（税抜）とほぼ同じ＝価格の入れ間違いとみて使わず、原価タブを見る（2026-12-25 ほっTONで18,700円と入っていた）
       while (v == null && k) { if (SC[k] != null) v = SC[k]; var j = k.lastIndexOf('-'); k = j > 0 ? k.slice(0, j) : ''; }
       return CC[code] = v;
     }
+    var BAD = {};
     var y1 = ymd(addDays(now, -364)), SK = {}, PMo = {};  // PMo：月×品番の売れ方（財務レポートの「売れている商品」用・直近13か月）
     var day = {}, hd = ['日付', '注文数', '通常価格の商品売上', '商品売上（セール後）', 'クーポン値引', 'キャンペーン値引', 'ポイント値引', '金額調整', '送料', '手数料', '注文金額合計', '通常価格不明の明細', '原価（登録分）', '原価未登録の通常価格売上'];
     function D(k) { return day[k] = day[k] || [k, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }
@@ -151,6 +153,7 @@
     Object.keys(PMo).sort().forEach(function (m) { // 月ごとに売上の多い30品番
       Object.keys(PMo[m]).map(function (k) { return PMo[m][k]; }).sort(function (a, b) { return b[4] - a[4]; }).slice(0, 30).forEach(function (r) { pmo.push(r); });
     });
+    if (Object.keys(BAD).length) log('　BOの原価が通常価格とほぼ同じため使わなかった商品：' + Object.keys(BAD).join('、'));
     return { daily: daily, skus: skus, products_month: pmo };
   }
 
