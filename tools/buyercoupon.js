@@ -306,7 +306,7 @@
   function jday(s) { var n = dnum(s), d = new Date(n * 864e5); return isNaN(n) ? '' : d.getUTCFullYear() + '年' + (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日(' + '日月火水木金土'[d.getUTCDay()] + ')'; }
   function hm(s) { return (String(s).match(/(\d{1,2}:\d{2})/) || [])[1] || ''; }
   function termText(rm) { // グループの備考に残した使える期間 → 2027年1月1日(金)〜2027年6月30日(水)
-    var m = String(rm || '').match(/使える期間：([^〜｜]+)〜([^｜]+)/); if (!m) return '';
+    var m = String(rm || '').match(/使える期間：([^〜～｜]+)[〜～]([^｜]+)/); if (!m) return '';
     var a = hm(m[1]), b = hm(m[2]);
     return jday(m[1]) + (a && !/^0?0:00$/.test(a) ? ' ' + a : '') + '〜' + jday(m[2]) + (b && b !== '23:59' ? ' ' + b : '');
   }
