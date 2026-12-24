@@ -100,7 +100,8 @@
   async function profitDaily(now, SC) {
     log('商品の通常価格と原価…');
     var G = csv(await post('goods/search.aspx', [['view.goods', '1'], ['view.price', '1'], ['view.cost', '1'], ['mode', 'CSV'], ['max', '200000']]));
-    var gh = G[0] || [], gi = gh.indexOf('商品コード'), pi = gh.lastIndexOf('販売価格(税込)'), ci = gh.indexOf('原価'), ni = gh.indexOf('商品名'), PR = {}, BC = {}, NM = {}, CC = {};
+    var gh = G[0] || [], gi = gh.indexOf('商品コード'), pi = gh.lastIndexOf('販売価格(税込)'), ci = gh.findIndex(function (h) { return /^原価/.test(h); }), ni = gh.indexOf('商品名'), PR = {}, BC = {}, NM = {}, CC = {};
+    function pk(c) { return String(c).split('-').slice(0, 3).join('-'); }  // 品番（色・サイズを除いた先頭3区切り）。BOのバリエーショングループは末尾が違い、商品コードと一致しないので使わない
     G.slice(1).forEach(function (c) { if (!c[gi]) return; PR[c[gi]] = +c[pi] || 0; NM[c[gi]] = ni < 0 ? '' : c[ni]; if (ci >= 0 && +c[ci] > 0) BC[c[gi]] = +c[ci]; });
     function cost(code) {
       if (code in CC) return CC[code];
@@ -108,7 +109,7 @@
       while (v == null && k) { if (SC[k] != null) v = SC[k]; var j = k.lastIndexOf('-'); k = j > 0 ? k.slice(0, j) : ''; }
       return CC[code] = v;
     }
-    var y1 = ymd(addDays(now, -364)), SK = {};
+    var y1 = ymd(addDays(now, -364)), SK = {}, PMo = {};  // PMo：月×品番の売れ方（財務レポートの「売れている商品」用・直近13か月）
     var day = {}, hd = ['日付', '注文数', '通常価格の商品売上', '商品売上（セール後）', 'クーポン値引', 'キャンペーン値引', 'ポイント値引', '金額調整', '送料', '手数料', '注文金額合計', '通常価格不明の明細', '原価（登録分）', '原価未登録の通常価格売上'];
     function D(k) { return day[k] = day[k] || [k, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }
     function dk(s) { var m = String(s).match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/); return m ? m[1] + '/' + pad(+m[2]) + '/' + pad(+m[3]) : ''; }
@@ -130,7 +131,7 @@
       });
       var Dt = csv(await post('sales/search.aspx', [['mode', 'DETAIL_CSV'], ['order_dt1', ymd(a)], ['order_dt2', ymd(b)], ['max', '200000'],
         ['csvview.goods', '1'], ['csvview.qty', '1'], ['csvview.amt', '1']]));
-      var dh = Dt[0] || [], Y = function (k) { return dh.indexOf(k); };
+      var dh = Dt[0] || [], Y = function (k) { return dh.indexOf(k); }, mon = a.getFullYear() + '/' + pad(a.getMonth() + 1), PM = i <= 12 ? (PMo[mon] = PMo[mon] || {}) : null;
       Dt.slice(1).forEach(function (c) {
         var no = c[Y('注文番号')]; if (!no || can[no]) return;
         var r = D(dk(c[Y('注文日')])); if (!r[0]) return;
@@ -138,12 +139,18 @@
         r[3] += amt; if (p && p * q >= amt) reg = p * q; else r[11]++;
         r[2] += reg;
         var cv = cost(code); if (cv != null) r[12] += cv * q; else r[13] += reg;
-        if (r[0] >= y1) { var o = SK[code] = SK[code] || [code, NM[code] || c[Y('商品名')] || '', 0, 0]; o[2] += q; o[3] += amt; }
+        var pn = pk(code), nm = NM[code] || c[Y('商品名')] || '';
+        if (r[0] >= y1) { var o = SK[pn] = SK[pn] || [pn, nm, 0, 0]; o[2] += q; o[3] += amt; } // 原価タブは品番ごとに1行
+        if (PM) { var pm = PM[pn] = PM[pn] || [mon, pn, nm, 0, 0, 0, 0, 0]; pm[3] += q; pm[4] += amt; pm[5] += reg; if (cv != null) pm[6] += cv * q; else pm[7] += reg; }
       });
     }
     var daily = [hd].concat(Object.keys(day).filter(function (k) { return k; }).sort().map(function (k) { return day[k]; }));
-    var skus = [['商品コード', '商品名', '直近1年の販売数', '直近1年の売上']].concat(Object.keys(SK).map(function (k) { return SK[k]; }).sort(function (a, b) { return b[3] - a[3]; }));
-    return { daily: daily, skus: skus };
+    var skus = [['品番', '商品名', '直近1年の販売数', '直近1年の売上']].concat(Object.keys(SK).map(function (k) { return SK[k]; }).sort(function (a, b) { return b[3] - a[3]; }));
+    var pmo = [['月', '品番', '商品名', '数量', '売上（税込・セール後）', '通常価格の売上（税込）', '原価（登録分）', '原価未登録の通常価格売上']];
+    Object.keys(PMo).sort().forEach(function (m) { // 月ごとに売上の多い30品番
+      Object.keys(PMo[m]).map(function (k) { return PMo[m][k]; }).sort(function (a, b) { return b[4] - a[4]; }).slice(0, 30).forEach(function (r) { pmo.push(r); });
+    });
+    return { daily: daily, skus: skus, products_month: pmo };
   }
 
   async function collect() {
@@ -220,7 +227,7 @@
     }
 
     var SC = await sheetCost(), pf = await profitDaily(now, SC);
-    out.daily_profit = pf.daily; out.skus = pf.skus;
+    out.daily_profit = pf.daily; out.skus = pf.skus; out.products_month = pf.products_month;
 
     out.info = [['最終取得', ymd(now) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes())], ['GA4最終取得', ''], ['時間帯の期間', d90 + '〜' + today], ['流入元・商品・検索の期間', d30 + '〜' + today]];
     return out;
