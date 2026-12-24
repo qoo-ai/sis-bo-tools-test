@@ -118,7 +118,7 @@
     return { mem: mem, can: can, lines: Dt.slice(1).map(function (c) { return { no: c[jNo], code: (c[jG] || '').trim(), q: +c[jQ] || 0 }; }) };
   }
   async function groupList(word) {
-    var d = await doc('customergroup/list.aspx');
+    var d = await doc('customergroup/list.aspx?pagesize=1000'); // 既定は1ページ30件
     return [].slice.call(d.querySelectorAll('a')).filter(function (a) { return a.textContent.indexOf(word) >= 0; }).map(function (a) {
       return { name: a.textContent.trim(), count: +((a.parentElement.textContent.match(/\((\d+)\)/) || [])[1] || 0), href: a.getAttribute('href') || '' };
     });
