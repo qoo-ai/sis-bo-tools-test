@@ -338,7 +338,7 @@
       try { W.localStorage.setItem(LAST_KEY, s); } catch (e) {}
       log('完了：' + Object.keys(r.rows || {}).map(function (k) { return k + ' ' + r.rows[k]; }).join(' / '));
     } catch (e) { log('止まりました：' + e.message); }
-    try { await storeData(); storeDone(); } catch (e) { log('店舗データは止まりました：' + e.message); }
+    if (!W.__sisKpiNoStore) try { await storeData(); storeDone(); } catch (e) { log('店舗データは止まりました：' + e.message); } // __sisKpiNoStore：KPIだけ取り、店舗のファイルは触らない
     st.busy = false; $('data-run').disabled = false; status();
   }
 
