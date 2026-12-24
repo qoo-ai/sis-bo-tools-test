@@ -94,6 +94,7 @@
   // 日別の割引と通常価格の売上（粗利の計算用）。個人情報は集計だけに使い、送らない
   // 原価（税抜・1個あたり）：BOの商品マスタに入っていればそれ、なければKPIシートの「原価」タブ（商品コードか、その上位の品番）
   async function sheetCost() {
+    if (W.__sisKpiCost) { log('　原価表 ' + Object.keys(W.__sisKpiCost).length + '件（手元のファイル）'); return W.__sisKpiCost; }
     try { var r = await send({ want: 'cost' }, true); var c = r.cost || {}; log('　原価表 ' + Object.keys(c).length + '件'); return c; }
     catch (e) { log('　原価表は読めませんでした（仮の原価率で計算）'); return {}; }
   }
