@@ -6,13 +6,14 @@
  *  ・同じ人たちが持つn枚目はグループを1つにまとめる（例：2027福袋_3000円1-5）。2個買った人は6枚目以降で自動的に増える
  *  ・クーポンIDは「使える期間の開始年月（YYMM）-金額-n枚目」（例 2701-3000-1）。何度押しても二重にならない
  *  ・ゲスト購入（会員番号なし）は配れないので人数だけ出す
+ *  ・入れる値は「依頼シート」から貼り付ける（v1.8）。画面では打てない。シートの1行＝1つの商品に配る1種類のクーポン。企画の項目は各企画の1行目だけ
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.7 (2026-12-27)';
+  var VER = '購入者クーポン v1.8 (2026-12-28)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -23,6 +24,49 @@
   var ONLY = ''; // 試しに配る会員番号（保存しない。残ったまま本番の付与をすると購入者に届かないため）
   function onlyList() { return ONLY.split(/[,、\s]+/).filter(function (v) { return v; }); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch (e) {} }
+  // 依頼シート（貼り付け）
+  var SK = 'sis_buyercoupon_sheet_v1', SH; try { SH = JSON.parse(localStorage.getItem(SK)) || null; } catch (e) { SH = null; }
+  function tsv(t) { var rows = [], row = [], cell = '', q = false; t = t.replace(/\r\n?/g, '\n'); for (var i = 0; i < t.length; i++) { var c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; } else if (c === '"' && cell === '') q = true; else if (c === '\t') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; } row.push(cell); rows.push(row); return rows; }
+  function dnum(v) { return String(v || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/[,，円枚\s]/g, ''); }
+  function p2(n) { return ('0' + n).slice(-2); }
+  function dparse(v, end) { var m = String(v || '').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/); if (!m) return null; var d = m[1] + '-' + p2(+m[2]) + '-' + p2(+m[3]); return { d: d, dt: d + 'T' + (m[4] != null ? p2(+m[4]) + ':' + m[5] : end ? '23:59' : '00:00') }; }
+  function sheetParse(text) {
+    var rows = tsv(text), H = ['企画名', '注文日（開始', '注文日（終了', '使える期間（開始', '使える期間（終了', '使える注文金額', '商品コード', '1枚の金額', '枚数', 'メール件名', 'メール本文', 'チェック'], hi = -1, col = {}, errors = [], plans = [], cur = null;
+    for (var i = 0; i < rows.length && hi < 0; i++) if (rows[i].some(function (c) { return c.trim() === '企画名'; }) && rows[i].some(function (c) { return c.trim() === '商品コード'; })) hi = i;
+    if (hi < 0) return { plans: [], errors: ['依頼シートの見出し行（企画名、商品コード…）が見つかりません。シート全体をコピーしたか確かめてください'] };
+    H.forEach(function (h) { rows[hi].forEach(function (c, j) { if (col[h] == null && c.replace(/\s/g, '').indexOf(h) === 0) col[h] = j; }); });
+    var miss = H.slice(0, 9).filter(function (h) { return col[h] == null; }); if (miss.length) return { plans: [], errors: ['列が足りません：' + miss.join('、')] };
+    var g = function (r, h) { return col[h] == null || r[col[h]] == null ? '' : String(r[col[h]]).trim(); };
+    for (var k = hi + 1; k < rows.length; k++) {
+      var r = rows[k], no = (k + 1) + '行目', t = g(r, '企画名'), code = g(r, '商品コード'); if (!t && !code) continue;
+      if (t) {
+        if (plans.some(function (p) { return p.title === t; })) errors.push(no + '：企画名「' + t + '」が2回ある');
+        var a = dparse(g(r, '注文日（開始')), b = dparse(g(r, '注文日（終了')), s = dparse(g(r, '使える期間（開始')), f = dparse(g(r, '使える期間（終了'), true), mn = dnum(g(r, '使える注文金額'));
+        cur = { title: t, od1: a ? a.d : '', od2: b ? b.d : '', s: s ? s.dt : '', f: f ? f.dt : '', min: mn, items: [], sj: g(r, 'メール件名'), bd: g(r, 'メール本文'), err: [] }; plans.push(cur);
+        if (!a || !b) cur.err.push(no + '：注文日が空か、読めない'); else if (a.d > b.d) cur.err.push(no + '：注文日の終了が開始より前');
+        if (!s || !f) cur.err.push(no + '：使える期間が空か、読めない'); else if (s.dt >= f.dt) cur.err.push(no + '：使える期間の終了が開始より前');
+        if (!/^\d+$/.test(mn)) cur.err.push(no + '：使える注文金額が空か、数字でない（条件なしは 0）'); else if (mn === '0') cur.min = '';
+      }
+      if (t && (!cur.sj || !cur.bd || cur.sj === '確認中' || cur.bd === '確認中')) cur.err.push(no + '：メールの件名か本文が未記入');
+      if (!cur) { errors.push(no + '：企画名がない'); continue; }
+      var ck = g(r, 'チェック'); if (ck && ck !== 'OK') cur.err.push(no + '：シートの「チェック」が「' + ck + '」');
+      var amt = dnum(g(r, '1枚の金額')), n = dnum(g(r, '枚数'));
+      if (!/^\d{1,2}-\d{5}-\d{4}-\d{2}$/.test(code)) cur.err.push(no + '：商品コードの形が違う（' + (code || '空') + '）');
+      if (!/^\d+$/.test(amt) || !(+amt > 0)) cur.err.push(no + '：1枚の金額が読めない'); if (!/^\d+$/.test(n) || !(+n > 0)) cur.err.push(no + '：枚数が読めない');
+      if (cur.items.some(function (x) { return x.code === code && x.amt === amt; })) cur.err.push(no + '：同じ商品コードと金額の行が2回ある');
+      cur.items.push({ code: code, amt: amt, n: n });
+    }
+    if (!plans.length && !errors.length) errors.push('企画が1つもありません');
+    return { plans: plans, errors: errors };
+  }
+  function sheetPlan(t) { return SH ? SH.plans.filter(function (p) { return p.title === t; })[0] : null; }
+  function sheetBox() {
+    var css = 'border:1px solid #ddd;border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#fafafa';
+    if (!SH) return '<div class="sh" style="' + css + '"><b>依頼シートを貼り付ける</b><div class="mu">依頼シートを開いて全体を選んでコピー（Cmd＋A → Cmd＋C。Windowsは Ctrl）し、下の欄をクリックして貼り付け（Cmd＋V）</div><textarea class="st" rows="3" placeholder="ここに貼り付け"></textarea><div class="se ng"></div></div>';
+    var p = sheetPlan(CFG.title);
+    return '<div class="sh" style="' + css + '"><b>依頼シート</b> <span class="mu">' + esc(SH.at) + ' に貼り付け・' + SH.plans.length + '企画</span>　<a href="#" class="sr">貼り直す</a><div style="margin-top:4px">企画 <select class="sp" style="width:auto;min-width:180px">' + SH.plans.map(function (x) { return '<option value="' + esc(x.title) + '"' + (x.title === CFG.title ? ' selected' : '') + '>' + esc(x.title) + (x.err.length ? '（シートに未記入・誤りあり）' : '') + '</option>'; }).join('') + '</select></div>' +
+      (p && p.err.length ? '<div class="wa" style="margin-top:4px">この企画はまだ配れません。シートを直して貼り直してください<br>' + p.err.map(esc).join('<br>') + '</div>' : '<div class="mu">下の値はシートの内容です。直すときはシートを直して貼り直す</div>') + '</div>';
+  }
 
   var old = document.getElementById('sisbc'); if (old) old.remove();
   var box = document.createElement('div'); box.id = 'sisbc';
@@ -193,29 +237,39 @@
   function dt(s) { var m = String(s || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D(\d{1,2}):(\d{2})/); return m ? m[1] + '/' + pad(m[2]) + '/' + pad(m[3]) + ' ' + pad(m[4]) + ':' + m[5] + ':00' : null; }
   function idHead() { var m = String(CFG.s || '').match(/\d{2}(\d{2})\D(\d{1,2})/); return m ? m[1] + pad(m[2]) : ''; }
   function form() {
-    var inp = function (k, t, w, ph) { return '<input type="' + t + '" class="cf" data-k="' + k + '" value="' + esc(CFG[k] == null ? '' : CFG[k]) + '" style="width:' + w + 'px"' + (ph ? ' placeholder="' + ph + '"' : '') + '>'; };
-    var h = '<table><tr><td style="width:110px">名前</td><td>' + inp('title', 'text', 200, '例：2027福袋') + ' <span class="mu">クーポン名・グループ名に付く</span></td></tr>' +
+    var inp = function (k, t, w, ph) { return '<input type="' + t + '" class="cf" disabled data-k="' + k + '" value="' + esc(CFG[k] == null ? '' : CFG[k]) + '" style="width:' + w + 'px"' + (ph ? ' placeholder="' + ph + '"' : '') + '>'; };
+    var h = sheetBox() + '<table><tr><td style="width:110px">名前</td><td>' + inp('title', 'text', 200, '例：2027福袋') + ' <span class="mu">クーポン名・グループ名に付く</span></td></tr>' +
       '<tr><td>対象の注文日</td><td>' + inp('od1', 'date', 140) + ' 〜 ' + inp('od2', 'date', 140) + '</td></tr>' +
       '<tr><td>会員番号を指定</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:200px" placeholder="空＝購入者全員に配る"> <span class="mu">入れるとその会員だけに、1つ買った分を配る（試し・あとから会員と分かった人）</span></td></tr>' +
       '<tr><td>使える期間</td><td>' + inp('s', 'datetime-local', 190) + ' 〜 ' + inp('f', 'datetime-local', 190) + '</td></tr>' +
       '<tr><td>使える注文金額</td><td>' + inp('min', 'number', 90, '空＝条件なし') + ' 円以上の注文で使える <span class="mu">1,000円クーポンは 2000（11月のときと同じ）</span></td></tr></table>' +
       '<h4>商品ごとのクーポン（1つ買うごと）</h4><table><tr><th>商品コード</th><th>1枚の金額</th><th>枚数</th><th></th></tr>';
     CFG.items.forEach(function (x, i) {
-      h += '<tr><td><input type="text" class="it" data-i="' + i + '" data-k="code" value="' + esc(x.code) + '" style="width:200px"></td>' +
-        '<td><input type="number" class="it" data-i="' + i + '" data-k="amt" value="' + esc(x.amt) + '" style="width:90px" placeholder="3000"> 円</td>' +
-        '<td><input type="number" class="it" data-i="' + i + '" data-k="n" value="' + esc(x.n) + '" style="width:60px" placeholder="5"> 枚</td>' +
-        '<td><button class="del" data-i="' + i + '" title="この行を消す">×</button></td></tr>';
+      h += '<tr><td><input type="text" class="it" disabled data-i="' + i + '" data-k="code" value="' + esc(x.code) + '" style="width:200px"></td>' +
+        '<td><input type="number" class="it" disabled data-i="' + i + '" data-k="amt" value="' + esc(x.amt) + '" style="width:90px" placeholder="3000"> 円</td>' +
+        '<td><input type="number" class="it" disabled data-i="' + i + '" data-k="n" value="' + esc(x.n) + '" style="width:60px" placeholder="5"> 枚</td>' +
+        '<td></td></tr>';
     });
-    h += '</table><div class="mu">金額が2種類ある商品は、同じ商品コードで2行にする</div><button class="add">＋ 行を足す</button>';
+    h += '</table>';
     $('.fm').innerHTML = h;
     var reset = function () { S.res = null; $('.go').disabled = true; $('.pv').innerHTML = ''; };
     $('.on1').onchange = function () { ONLY = this.value.trim(); reset(); };
+    var pick = function (p) { CFG = { title: p.title, od1: p.od1, od2: p.od2, s: p.s, f: p.f, min: p.min, items: p.items.length ? p.items.map(function (x) { return { code: x.code, amt: x.amt, n: x.n }; }) : [{ code: '', amt: '', n: '' }] }; save(); reset(); form(); };
+    var st = $('.st'), sp = $('.sp'), sr = $('.sr');
+    if (st) { var take = function (v) { if (!v.trim()) return; var r = sheetParse(v); if (r.errors.length) { $('.se').innerHTML = r.errors.slice(0, 10).map(esc).join('<br>'); return; }
+        var d = new Date(); SH = { plans: r.plans, at: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + p2(d.getMinutes()) }; try { localStorage.setItem(SK, JSON.stringify(SH)); } catch (e) {}
+        r.plans.forEach(function (p) { MC[p.title + ALL] = { sj: p.sj, bd: p.bd }; }); msave(); pick(r.plans.filter(function (p) { return !p.err.length; })[0] || r.plans[0]); mailLoad().catch(function () {}); };
+      st.addEventListener('paste', function (e) { var v = e.clipboardData && e.clipboardData.getData('text/plain'); if (v) { e.preventDefault(); take(v); } }); st.addEventListener('input', function () { take(st.value); }); }
+    if (sp) sp.onchange = function () { var p = sheetPlan(sp.value); if (p) pick(p); };
+    if (sr) sr.onclick = function (e) { e.preventDefault(); SH = null; try { localStorage.removeItem(SK); } catch (x) {} reset(); form(); };
+    if (SH && !sheetPlan(CFG.title)) return pick(SH.plans.filter(function (p) { return !p.err.length; })[0] || SH.plans[0]);
     [].slice.call(box.querySelectorAll('.cf')).forEach(function (e) { e.onchange = function () { CFG[e.dataset.k] = e.value.trim(); save(); reset(); }; });
     [].slice.call(box.querySelectorAll('.it')).forEach(function (e) { e.onchange = function () { CFG.items[+e.dataset.i][e.dataset.k] = e.value.trim(); save(); reset(); }; });
     [].slice.call(box.querySelectorAll('.fm .del')).forEach(function (e) { e.onclick = function () { CFG.items.splice(+e.dataset.i, 1); if (!CFG.items.length) CFG.items.push({ code: '', amt: '', n: '' }); save(); reset(); form(); }; });
-    $('.add').onclick = function () { CFG.items.push({ code: '', amt: '', n: '' }); save(); form(); };
+    if ($('.add')) $('.add').onclick = function () { CFG.items.push({ code: '', amt: '', n: '' }); save(); form(); };
   }
   function validate() {
+    var sp0 = sheetPlan(CFG.title); if (!SH || !sp0) throw new Error('依頼シートを貼り付けて、企画を選ぶ'); if (sp0.err.length) throw new Error('この企画はシートに未記入・誤りがある（上のオレンジの行）');
     if (!CFG.title) throw new Error('名前を入れる');
     if (!onlyList().length && (!CFG.od1 || !CFG.od2)) throw new Error('対象の注文日を入れる');
     if (!dt(CFG.s) || !dt(CFG.f)) throw new Error('使える期間を入れる');
