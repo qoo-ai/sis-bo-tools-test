@@ -181,6 +181,7 @@
     fd.set('bonus_type', '0'); fd.set('coupon_cut_price', String(c.amt));
     fd.set('customer_allotment', '0'); fd.set('customer_group_name', c.group);
     fd.set('condition_term', 'true'); fd.set('s_dt', c.s); fd.set('f_dt', c.f); fd.set('status', '0');
+    if (c.min) { fd.set('subtotal_min', String(c.min)); fd.set('subtotal_max', ''); fd.set('condition_subtotal', 'true'); } // 「○円以上の注文で使える」。会員ランク特典のツール（coupon.js）と同じ欄
     fd.set('cmdInsert', f.querySelector('[name=cmdInsert]').value);
     var t = new DOMParser().parseFromString(await (await fetch(BO + '/' + path, { method: 'POST', body: fd, credentials: 'include' })).text(), 'text/html').body.textContent.replace(/\s+/g, ' ');
     var err = (t.match(/[^ ]{0,30}(入力して|できません|存在しません|エラー|不正|重複)[^ ]{0,30}/) || [''])[0];
@@ -192,11 +193,12 @@
   function dt(s) { var m = String(s || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D(\d{1,2}):(\d{2})/); return m ? m[1] + '/' + pad(m[2]) + '/' + pad(m[3]) + ' ' + pad(m[4]) + ':' + m[5] + ':00' : null; }
   function idHead() { var m = String(CFG.s || '').match(/\d{2}(\d{2})\D(\d{1,2})/); return m ? m[1] + pad(m[2]) : ''; }
   function form() {
-    var inp = function (k, t, w, ph) { return '<input type="' + t + '" class="cf" data-k="' + k + '" value="' + esc(CFG[k]) + '" style="width:' + w + 'px"' + (ph ? ' placeholder="' + ph + '"' : '') + '>'; };
+    var inp = function (k, t, w, ph) { return '<input type="' + t + '" class="cf" data-k="' + k + '" value="' + esc(CFG[k] == null ? '' : CFG[k]) + '" style="width:' + w + 'px"' + (ph ? ' placeholder="' + ph + '"' : '') + '>'; };
     var h = '<table><tr><td style="width:110px">名前</td><td>' + inp('title', 'text', 200, '例：2027福袋') + ' <span class="mu">クーポン名・グループ名に付く</span></td></tr>' +
       '<tr><td>対象の注文日</td><td>' + inp('od1', 'date', 140) + ' 〜 ' + inp('od2', 'date', 140) + '</td></tr>' +
       '<tr><td>会員番号を指定</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:200px" placeholder="空＝購入者全員に配る"> <span class="mu">入れるとその会員だけに、1つ買った分を配る（試し・あとから会員と分かった人）</span></td></tr>' +
-      '<tr><td>使える期間</td><td>' + inp('s', 'datetime-local', 190) + ' 〜 ' + inp('f', 'datetime-local', 190) + '</td></tr></table>' +
+      '<tr><td>使える期間</td><td>' + inp('s', 'datetime-local', 190) + ' 〜 ' + inp('f', 'datetime-local', 190) + '</td></tr>' +
+      '<tr><td>使える注文金額</td><td>' + inp('min', 'number', 90, '空＝条件なし') + ' 円以上の注文で使える <span class="mu">1,000円クーポンは 2000（11月のときと同じ）</span></td></tr></table>' +
       '<h4>商品ごとのクーポン（1つ買うごと）</h4><table><tr><th>商品コード</th><th>1枚の金額</th><th>枚数</th><th></th></tr>';
     CFG.items.forEach(function (x, i) {
       h += '<tr><td><input type="text" class="it" data-i="' + i + '" data-k="code" value="' + esc(x.code) + '" style="width:200px"></td>' +
@@ -218,6 +220,7 @@
     if (!onlyList().length && (!CFG.od1 || !CFG.od2)) throw new Error('対象の注文日を入れる');
     if (!dt(CFG.s) || !dt(CFG.f)) throw new Error('使える期間を入れる');
     if (dt(CFG.s) >= dt(CFG.f)) throw new Error('使える期間の終わりが始まりより前');
+    if (CFG.min && !(+CFG.min > 0 && /^\d+$/.test(String(CFG.min)))) throw new Error('使える注文金額は数字だけで入れる（例：2000）');
     var items = CFG.items.filter(function (x) { return x.code || x.amt || x.n; });
     if (!items.length) throw new Error('商品コードを入れる');
     items.forEach(function (x) { if (!x.code || !(+x.amt > 0) || !(+x.n > 0)) throw new Error('商品コード・金額・枚数を全部入れる（' + (x.code || '空の行') + '）'); });
@@ -265,6 +268,7 @@
   function preview() {
     var r = S.res, h = r.only ? '<h4 class="wa">試し：会員番号 ' + esc(r.only.join('、')) + ' だけに配る（購入者には配らない）</h4>' : '<h4>購入者 ' + r.buyers + '人・' + r.bags + '個' + (r.multi ? '（2個以上 ' + r.multi + '人）' : '') + '</h4>' +
       (r.guest ? '<div class="wa">ゲスト購入 ' + r.guest + '個：会員でないため配れない</div>' : '') + (r.can ? '<div class="mu">キャンセル ' + r.can + '個は除く</div>' : '');
+    h += '<div class="mu">使える条件：' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上の注文' : 'なし（いくらの注文でも使える）') + '</div>';
     h += '<table><tr><th>配るクーポン</th><th>人数</th><th>状態</th></tr>';
     r.groups.forEach(function (g) { h += '<tr><td>' + esc(g.label) + '</td><td>' + g.members.length + '人</td>' + gstate(g) + '</tr>'; });
     h += '</table>';
@@ -304,10 +308,11 @@
       var ng = r.groups.filter(function (g) { return S.gex[g.name] !== g.members.length; });
       if (ng.length) throw new Error('グループの人数が合わない：' + ng.map(function (g) { return g.name; }).join('、'));
       var sdt = dt(CFG.s), fdt = dt(CFG.f).replace(/:00$/, ':59');
-      for (var c of r.coupons) { if (S.cex[c.id]) continue; log('クーポン作成 ' + c.id); await createCoupon({ id: c.id, name: c.name, amt: c.amt, group: c.group, s: sdt, f: fdt }); }
+      for (var c of r.coupons) { if (S.cex[c.id]) continue; log('クーポン作成 ' + c.id); await createCoupon({ id: c.id, name: c.name, amt: c.amt, group: c.group, s: sdt, f: fdt, min: CFG.min ? +CFG.min : 0 }); }
       await refresh(); preview();
       var cng = r.coupons.filter(function (c) { return !S.cex[c.id] || +S.cex[c.id].count !== c.n; });
       if (cng.length) throw new Error('枚数が合わない：' + cng.map(function (c) { return c.id; }).join('、'));
+      if (CFG.min && r.coupons.length) { var ck = await couponForm(r.coupons[0].id), mv = ((ck || []).filter(function (p) { return p[0] === 'subtotal_min'; })[0] || [])[1]; if (String(mv || '').replace(/\D/g, '') !== String(+CFG.min)) throw new Error('クーポンは作成済みだが「' + (+CFG.min).toLocaleString() + '円以上」の条件が入っていない（' + r.coupons[0].id + '）。クーポンイベント管理で確かめる'); }
       $('.msg').innerHTML = '<div class="ok">クーポンを配りました。お知らせメールはまだ送っていません（下の「お知らせメール」から、好きなときに送れます）</div>'; M.sel = CFG.title + ALL; await mailLoad();
     } catch (e) { log(e.message); $('.msg').innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; await refresh().catch(function () {}); preview(); }
     $('.ld').disabled = false;
