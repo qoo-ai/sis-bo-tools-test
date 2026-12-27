@@ -1,0 +1,160 @@
+/* SIS 会員ランクバー — drug store's（#SP-5 / 04 会員ランクバー）
+   ログイン中の会員に「いまのランク」「あといくらで上がるか」「あといくら買わないと下がるか」を1つのカードで出す。
+   ・金額は、マイページにメルカートが出している「（次のランク）になるには…までに あと¥◯のご注文」から読む（マイページと必ず同じ金額になる）
+     3か月の累計 ＝ 次のランクの基準額 − あと¥◯。最上位の会員など、この文が出ないときだけ購入履歴から足し算する
+   ・読むページ：/shop/customer/menu.aspx（読めないときだけ /shop/customer/history.aspx）。30分に1回・ログイン中だけ
+   ・出す場所：PCは左の「現在のランク」の画像と入れ替え、商品ページはカートボタンの上、スマホはページの上
+   ・この部品は、呼び出した画面にだけ出る（呼び出し条件は app.js 側で決める）
+   案：1＝7番をそのまま大きく／3＝急ぐほうを大きく／9＝特典の差つき */
+(function () {
+  'use strict';
+  var D = document, W = window, P = location.pathname;
+  var IMG = '/img/usr/rank/';
+  var R = [ // 高い順。基準額・特典は「会員ランクについて」（/shop/pages/rank.aspx）
+    { n: 'VIPig', min: 120000, im: 'vip.png', bg: '#E8CFA6', pt: '5倍', cp: '20%' },
+    { n: 'ぶたのおひめさま', s: 'おひめさま', min: 70000, im: 'queen.png', bg: '#E9C9E6', pt: '4倍', cp: '15%' },
+    { n: 'セレブぶた', min: 35000, im: 'celeb.png', bg: '#F1B7D3', pt: '3倍', cp: '10%' },
+    { n: 'おしゃれぶた', min: 15000, im: 'osya.png', bg: '#CFE1F4', pt: '2倍', cp: '10%' },
+    { n: 'こぶた', min: 0, im: 'kobuta.png', bg: '#FBE1E8', pt: 'なし', cp: 'なし' }];
+  var UPB = '#F5E580', DNB = '#F9B596', OKB = '#DCEBDF', UPC = '#7A2A10', DNC = '#143F73';
+  function esc(v) { return String(v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function yen(n) { return '¥' + Math.max(0, Math.round(n)).toLocaleString('ja-JP'); }
+  function num(t) { return +String(t || '').replace(/[^\d]/g, '') || 0; }
+  function find(name) { name = String(name || '').trim(); for (var i = 0; i < R.length; i++) if (name === R[i].n) return i; return -1; }
+
+  var SP = !!D.querySelector('link[href*="sb_layout"]'); // メルカートのスマホ版の画面
+  function member() { return [].slice.call(D.scripts).some(function (s) { return !s.src && /user_id\s*:\s*['"][^'"]+['"]/.test(s.textContent); }); } // ログイン中だけ会員IDがページに入る
+
+  /* ---------- 会員の状態を読む ---------- */
+  function page(url) { return fetch(url, { credentials: 'include' }).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) { return new DOMParser().parseFromString(t, 'text/html'); }); }
+  function jst() { var t = new Date(Date.now() + 9 * 36e5); return { y: t.getUTCFullYear(), m: t.getUTCMonth() }; } // m は0始まり
+  function fromMenu(d) {
+    var me = find((d.querySelector('.block-mypage--rank-name') || {}).textContent); if (me < 0) return null;
+    var nx = find((d.querySelector('.block-mypage--rank-next') || {}).textContent), st = d.querySelector('.block-mypage--rank-condition-2-status');
+    var m = st && st.textContent.replace(/\s/g, '').match(/あと[￥¥\\]?([\d,]+)/), amt = null;
+    if (nx >= 0 && m) amt = R[nx].min - num(m[1]);
+    return { me: me, amt: amt != null && amt >= 0 ? amt : null };
+  }
+  function fromHistory(d) { // 今月＋前の2か月の注文（キャンセルを除く）
+    var t = jst(), from = Date.UTC(t.y, t.m - 2, 1), sum = null;
+    [].slice.call(d.querySelectorAll('table')).forEach(function (tb) {
+      var hd = [].slice.call(tb.querySelectorAll('th')).map(function (x) { return x.textContent.replace(/\s+/g, ''); });
+      var a = hd.indexOf('注文日'), b = hd.indexOf('注文金額合計'), c = hd.indexOf('処理状態'); if (a < 0 || b < 0) return; if (sum == null) sum = 0;
+      [].slice.call(tb.querySelectorAll('tr')).forEach(function (tr) {
+        var td = [].slice.call(tr.querySelectorAll('td')).map(function (x) { return x.textContent.trim(); }), m = (td[a] || '').match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+        if (!m || (c >= 0 && /キャンセル|取消/.test(td[c] || ''))) return;
+        if (Date.UTC(+m[1], +m[2] - 1, +m[3]) >= from) sum += num(td[b]);
+      });
+    });
+    return sum;
+  }
+  function read() {
+    if (!member()) return Promise.resolve(null); // 未ログインなら何も読まない
+    var K = 'sis_rkbar', c = null; try { c = JSON.parse(sessionStorage.getItem(K)); } catch (e) {}
+    if (c && Date.now() - c.t < 18e5) return Promise.resolve(c.v);
+    return page('/shop/customer/menu.aspx').then(function (d) {
+      var v = fromMenu(d); if (!v) return null;
+      if (v.amt != null) return v;
+      return page('/shop/customer/history.aspx').then(function (h) { v.amt = fromHistory(h); return v.amt == null ? null : v; });
+    }).then(function (v) { try { if (v) sessionStorage.setItem(K, JSON.stringify({ t: Date.now(), v: v })); } catch (e) {} return v; }).catch(function () { return null; });
+  }
+
+  /* ---------- 出す内容を決める（me＝いまのランク、amt＝3か月の累計） ---------- */
+  function decide(me, amt) {
+    var i = R.length - 1; for (var k = 0; k < R.length; k++) if (amt >= R[k].min) { i = k; break; } // i＝次の1日に決まるランク
+    var t = jst(), last = new Date(Date.UTC(t.y, t.m + 1, 0)), next = new Date(Date.UTC(t.y, t.m + 1, 1));
+    var s = { me: R[me], end: (last.getUTCMonth() + 1) + '/' + last.getUTCDate(), day: (next.getUTCMonth() + 1) + '/1', up: null, dn: null, keep: 0, hot: 'up' };
+    var up = function (x) { return x >= 0 ? { a: R[x].min - amt, r: R[x] } : null; };
+    if (i < me) { s.up = up(i - 1); s.dn = { k: 'ok', r: R[i] }; }                                    // 上がることが決まった
+    else if (i === me) { s.up = up(me - 1); s.dn = me === R.length - 1 ? null : { k: 'ok', r: R[me] }; } // いまのランクを保てる
+    else if (i - me === 1) { s.up = up(me - 1); s.dn = { k: 'warn', a: R[me].min - amt, r: R[i] }; s.hot = !s.up || s.dn.a <= s.up.a ? 'dn' : 'up'; } // 1つ下がりそう
+    else { s.up = up(i - 1); s.dn = { k: 'stay', r: R[i] }; s.keep = R[me].min - amt; }                // 2つ以上下がりそう：いちばん近いランクを目標にする
+    if (!s.up) s.hot = 'dn';
+    return s;
+  }
+
+  /* ---------- 見た目 ---------- */
+  var Z = "font-family:'Zen Maru Gothic','Hiragino Maru Gothic ProN','Noto Sans JP',sans-serif;font-weight:900;";
+  function d(st, c) { return '<div style="' + st + '">' + c + '</div>'; }
+  function sh(r) { return esc(r.s || r.n); }
+  function nm(r) { return '「' + esc(r.n) + '」'; }
+  function money(n, z, c) { return '<b style="' + Z + 'font-size:' + z + 'px;line-height:1.15;color:' + c + ';white-space:nowrap">' + yen(n) + '</b>'; }
+  function ic(k, z) {
+    var p = { up: ['#C8401A', 'M6 10V2M2.5 5.5 6 2l3.5 3.5'], dn: ['#1D5FA6', 'M6 2v8M2.5 6.5 6 10l3.5-3.5'], ok: ['#3D7A4E', 'M2 6.5 5 9.5 10 3'] }[k]; z = z || 12;
+    return '<svg aria-hidden="true" width="' + z + '" height="' + z + '" viewBox="0 0 12 12" fill="none" stroke="' + p[0] + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="' + p[1] + '"></path></svg>';
+  }
+  function pig(r, w, h) { return d('flex:none;width:' + w + 'px;height:' + h + 'px;display:flex;align-items:center;justify-content:center', '<img src="' + IMG + r.im + '" alt="" style="display:block;max-width:100%;max-height:100%;width:auto;height:auto">'); }
+  var F = 'font-size:12px;line-height:1.5;color:#333;';
+  function dk(s) { return s.dn.k === 'ok' ? 'ok' : 'dn'; }
+  function dbg(s) { return s.dn.k === 'ok' ? OKB : DNB; }
+  function head(s) {
+    return d('display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;line-height:1.4;color:#3A2430',
+      '<span style="display:flex;align-items:center;gap:5px;font-weight:700;white-space:nowrap">いまのランク<button type="button" class="sis-rkb-q" aria-label="会員ランクとは" aria-expanded="false">?</button></span><span style="white-space:nowrap">' + s.end + 'まで</span>');
+  }
+  function card(s, w, rad, below) {
+    var n = s.me.n, z = w ? 21 : n.length > 6 ? 15 : 17;
+    return d('position:relative;background:' + s.me.bg + ';border-radius:' + rad + ';padding:' + (w ? '9px 16px' : '8px 11px') + ';display:flex;align-items:center;gap:' + (w ? 12 : 8) + 'px;z-index:1',
+      pig(s.me, w ? 58 : 44, w ? 50 : 40) + d('flex:1;min-width:0', head(s) + d(Z + 'font-size:' + z + 'px;line-height:1.35;white-space:nowrap;color:#3A2430', esc(n)) +
+        (s.keep ? d('font-size:' + (w ? 12 : 11) + 'px;line-height:1.5;white-space:nowrap;color:#3A2430', (w ? esc(n) : '') + 'キープは あと<b>' + yen(s.keep) + '</b>') : '')));
+  }
+  function line(s, k, w, z) { // 1行の文
+    var o = '<span style="white-space:nowrap">';
+    if (k === 'up') return o + 'あと' + money(s.up.a, z, UPC) + (s.keep ? 'で' + (w ? s.day + 'から' + nm(s.up.r) : sh(s.up.r)) : 'で' + (w ? nm(s.up.r) + 'に上がる' : sh(s.up.r) + 'に')) + '</span>';
+    if (s.dn.k === 'warn') return o + 'あと' + money(s.dn.a, z, DNC) + (w ? '買わないと' + nm(s.dn.r) + 'に下がる' : 'ないと下がる') + '</span>';
+    if (s.dn.k === 'stay') return o + 'このままだと' + (w ? s.day + 'から<b>' + nm(s.dn.r) + '</b>' : '<b>' + sh(s.dn.r) + '</b>') + '</span>';
+    return o + (s.dn.r === s.me ? nm(s.me) + 'キープ達成' : s.day + 'から' + (w ? nm(s.dn.r) + 'に決定' : sh(s.dn.r) + 'に')) + '</span>';
+  }
+  var V = {
+    1: function (s, w) { // 7番をそのまま大きく
+      var m = w ? 10 : 6, z = w ? 19 : 17;
+      return (s.up ? d(F + 'margin:0 ' + m + 'px -6px;padding:6px 10px 12px;background:' + UPB + ';border-radius:8px 8px 0 0;display:flex;align-items:center;gap:5px', ic('up') + line(s, 'up', w, z)) : '') + card(s, w, '10px') +
+        (s.dn ? d(F + 'margin:-6px ' + m + 'px 0;padding:12px 10px 6px;background:' + dbg(s) + ';border-radius:0 0 8px 8px;display:flex;align-items:center;gap:5px', ic(dk(s)) + line(s, 'dn', w, z)) : '');
+    },
+    3: function (s, w) { // 急ぐほうを大きく
+      function small(k) { return d(F + 'background:#fff;padding:5px ' + (w ? 14 : 11) + 'px;display:flex;align-items:center;gap:5px', ic(k === 'up' ? 'up' : dk(s)) + line(s, k, w, 14)); }
+      function big(k) {
+        if (k === 'dn' && s.dn.k !== 'warn') return small(k);
+        var up = k === 'up', a = up ? s.up.a : s.dn.a, r = up ? s.up.r : s.dn.r;
+        var t = up ? 'で' + (s.keep ? s.day + 'から' + (w ? nm(r) : sh(r)) : (w ? nm(r) + 'に上がる' : sh(r) + 'に')) : (w ? '買わないと' + nm(r) + 'に下がる' : 'ないと' + sh(r));
+        var n = '<span style="font-size:13px">あと</span>' + money(a, w ? 30 : 25, up ? UPC : DNC);
+        return d(F + 'background:' + (up ? UPB : DNB) + ';padding:' + (w ? '9px 14px' : '7px 11px') + ';display:flex;align-items:center;gap:7px', ic(k === 'up' ? 'up' : 'dn', 18) + d('min-width:0', w ? d('display:flex;align-items:baseline;gap:3px;white-space:nowrap', n + '<span style="font-size:12px;font-weight:700">' + t + '</span>') : d('white-space:nowrap', n) + d('font-size:12px;font-weight:700;line-height:1.4;white-space:nowrap', t)));
+      }
+      return d('border:2px solid #3A2430;border-radius:12px;overflow:hidden', (s.up ? (s.hot === 'up' ? big : small)('up') : '') + card(s, w, '0') + (s.dn ? (s.hot === 'dn' ? big : small)('dn') : ''));
+    },
+    9: function (s, w) { // 特典の差つき
+      function perk(a, b) {
+        var L = [['ポイントデー', a.pt, b.pt], ['クーポン', a.cp, b.cp]].filter(function (x) { return x[1] !== x[2]; }); if (!L.length) return '';
+        return d('display:flex;gap:' + (w ? 12 : 8) + 'px;font-size:11px;line-height:1.5;margin-top:3px', (w ? L : L.slice(0, 1)).map(function (x) { return '<span style="white-space:nowrap">' + x[0] + ' ' + x[1] + '→<b>' + x[2] + '</b></span>'; }).join(''));
+      }
+      function row(k) {
+        var up = k === 'up', r = up ? s.up.r : s.dn.r;
+        return d(F + 'background:' + (up ? UPB : dbg(s)) + ';border-radius:8px;padding:7px ' + (w ? 12 : 9) + 'px;display:flex;gap:6px', d('padding-top:5px', ic(up ? 'up' : dk(s))) + d('min-width:0', line(s, k, w, w ? 18 : 16) + perk(up && s.keep ? s.dn.r : s.me, r)));
+      }
+      var now = d('font-size:11px;line-height:1.5;background:#fff;border:1px solid ' + s.me.bg + ';border-top:0;border-radius:0 0 10px 10px;padding:4px ' + (w ? 14 : 9) + 'px;white-space:nowrap;color:#333', (w ? 'いまの特典　' : '') + 'ポイントデー <b>' + s.me.pt + '</b>　クーポン <b>' + s.me.cp + '</b>');
+      return d('display:flex;flex-direction:column;gap:6px', (s.up ? row('up') : '') + d('', card(s, w, '10px 10px 0 0') + now) + (s.dn ? row('dn') : ''));
+    }
+  };
+  var CSS = '.sis-rkb{box-sizing:border-box;text-align:left;color:#333;font-family:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN",Meiryo,sans-serif;position:relative}.sis-rkb *{box-sizing:border-box}' +
+    '.sis-rkb-q{all:unset;cursor:pointer;position:relative;width:16px;height:16px;box-sizing:border-box;border:1px solid #3A2430;border-radius:50%;font-size:11px;line-height:14px;font-weight:700;text-align:center;color:#3A2430}.sis-rkb-q:after{content:"";position:absolute;inset:-10px}.sis-rkb-q:focus-visible{outline:2px solid #1D5FA6;outline-offset:2px}' +
+    '.sis-rkb-t{margin-top:6px;padding:10px 12px;background:#fff;border:1px solid #D9D9D9;border-radius:8px;font-size:12px;line-height:1.6}.sis-rkb-t a{color:#C8401A;text-decoration:underline}.sis-rkb-t[hidden]{display:none}';
+  function html(v, s, wide) { return V[v](s, wide) + '<div class="sis-rkb-t" hidden>過去3ヶ月のお買い物金額で決まり、毎月1日に更新されます。<a href="/shop/pages/rank.aspx">会員ランクについて</a></div>'; }
+  function build(v, s, wide) {
+    if (!D.getElementById('sis-rkb-css')) {
+      var c = D.createElement('style'); c.id = 'sis-rkb-css'; c.textContent = CSS; D.head.appendChild(c);
+      var l = D.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@900&display=swap'; D.head.appendChild(l);
+    }
+    var e = D.createElement('section'); e.className = 'sis-rkb'; e.setAttribute('aria-label', '会員ランク'); e.innerHTML = html(v, s, wide);
+    var q = e.querySelector('.sis-rkb-q'), t = e.querySelector('.sis-rkb-t'); q.onclick = function (x) { x.preventDefault(); t.hidden = !t.hidden; q.setAttribute('aria-expanded', String(!t.hidden)); };
+    return e;
+  }
+  function clear() { [].slice.call(D.querySelectorAll('.sis-rkb')).forEach(function (e) { e.remove(); }); var o = D.querySelector('div.block-mypage--myrank'); if (o && o.getAttribute('data-sis-hide')) { o.style.removeProperty('display'); o.removeAttribute('data-sis-hide'); } }
+  function place(v, s) { // 置き場所。どこにも置けなければ何もしない（元の「現在のランク」はそのまま）
+    clear(); var done = [], old = D.querySelector('div.block-mypage--myrank'), goods = /^\/shop\/g\//.test(P);
+    if (/^\/shop\/(order|cart|customer)\//.test(P)) return done;
+    if (old && old.offsetParent) { var a = build(v, s, false); a.style.cssText = 'width:100%;max-width:250px;margin:0 0 12px'; old.parentNode.insertBefore(a, old); old.style.setProperty('display', 'none', 'important'); old.setAttribute('data-sis-hide', '1'); done.push('左上'); }
+    if (goods) { var btn = D.querySelector('.block-add-cart'); if (btn) { var bw = btn.getBoundingClientRect().width, b = build(v, s, bw >= 340); b.style.cssText = 'width:100%;max-width:400px;margin:0 0 14px'; btn.parentNode.insertBefore(b, btn); done.push('カートボタンの上'); } }
+    else if (SP) { var h = D.querySelector('#header, header, .pane-header'); if (h) { var c = build(v, s, innerWidth >= 360); c.style.cssText = 'margin:10px 12px;max-width:480px'; h.parentNode.insertBefore(c, h.nextSibling); done.push('上'); } }
+    return done;
+  }
+  W.SISRankBar = { read: read, decide: decide, place: place, clear: clear, html: html, ranks: R, version: '0.1 (2026-12-27)' };
+})();
