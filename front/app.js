@@ -1213,6 +1213,17 @@
     });
   };
 
+  /* 04 会員ランクバー（部品は rankbar.js）。rankBar.audience が "staff" の間は、関係者の端末（?sis_me=A を開いた端末・テスト用の会員）にだけ読み込む。
+     お客様の端末では何も読み込まず、何も出さない */
+  FX.rankBar = function () {
+    var cfg = C.rankBar || {}; if (!cfg.on) return;
+    if (cfg.audience === 'staff' && !STAFF) return;
+    if (PAGE === 'order' || PAGE === 'cart') return;
+    var s = D.createElement('script'); s.src = CDN + 'rankbar.js'; s.charset = 'utf-8'; s.async = true;
+    s.onload = function () { var B = window.SISRankBar; if (!B) return; if (cfg.audience === 'staff') B.trial(); SIS.active.rankBar = '確認中（関係者だけ）'; };
+    D.head.appendChild(s);
+  };
+
   /* 9. 新規・リピーターでトップを変える */
   FX.newRepeat = function () {
     if (PAGE !== 'top') return Promise.resolve(false);
@@ -1975,7 +1986,7 @@
   }
 
   /* ---------- 関係者チップ ---------- */
-  var NAMES = { welcomeSpin: 'はじめての方ルーレット（新規会員限定）', headerSplit: 'ヘッダーの分割（残り時間・コード）', orderCoupon: '購入手続きでくじのクーポンを自動入力', orderDone: '注文完了の記録', listStock: '一覧の在庫（残り◯点）', bestBadge: '商品ページの週間順位', offers: 'クーポン・まとめ割の表示', proof: '人気の実数（旅行サイト型）', proofList: '一覧の週間順位', interestTop: '気になる商品（トップ）', popup: 'ポップアップ枠', interestAlert: '気になる商品のお知らせ', eventOrder: 'イベント枠の並べ替え', exit: '離脱時ポップアップ', source: '流入元別の出し分け', coupon: '入店時クーポン', shipbar: '送料無料バー', countdown: '期限カウントダウン', kuji: 'くじ', rank: '会員ランク別UI', newRepeat: '新規／リピーター', catBanner: '閲覧カテゴリ別バナー', sizeMemo: 'サイズ記憶', modelSize: 'サイズの目安', lowStock: '在庫僅少バッジ', ranking: '売れ筋ランキング', rankAdd: 'ランキング掲載商品のカート投入（記録）', extraOff: 'さらに◯%OFF', coord: 'コーデまとめ買い', cartReminder: 'カゴ落ち表示', crossSell: 'カート内クロスセル' };
+  var NAMES = { rankBar: '会員ランクバー', welcomeSpin: 'はじめての方ルーレット（新規会員限定）', headerSplit: 'ヘッダーの分割（残り時間・コード）', orderCoupon: '購入手続きでくじのクーポンを自動入力', orderDone: '注文完了の記録', listStock: '一覧の在庫（残り◯点）', bestBadge: '商品ページの週間順位', offers: 'クーポン・まとめ割の表示', proof: '人気の実数（旅行サイト型）', proofList: '一覧の週間順位', interestTop: '気になる商品（トップ）', popup: 'ポップアップ枠', interestAlert: '気になる商品のお知らせ', eventOrder: 'イベント枠の並べ替え', exit: '離脱時ポップアップ', source: '流入元別の出し分け', coupon: '入店時クーポン', shipbar: '送料無料バー', countdown: '期限カウントダウン', kuji: 'くじ', rank: '会員ランク別UI', newRepeat: '新規／リピーター', catBanner: '閲覧カテゴリ別バナー', sizeMemo: 'サイズ記憶', modelSize: 'サイズの目安', lowStock: '在庫僅少バッジ', ranking: '売れ筋ランキング', rankAdd: 'ランキング掲載商品のカート投入（記録）', extraOff: 'さらに◯%OFF', coord: 'コーデまとめ買い', cartReminder: 'カゴ落ち表示', crossSell: 'カート内クロスセル' };
   function chip() {
     if (Q.get('sis_chip') === '0') return;
     var c = h('<button class="sis-root sis-chip">SIS施策 ON</button>'); var panel;
@@ -1998,7 +2009,7 @@
     style();
     if (!PROD) { recordViewed(); trackInterest(); }
     else { var up = {}; Object.keys(C.abFeatures || {}).forEach(function (g) { if (g.charAt(0) !== '_' && g !== 'all') { up[upName(g, 'ab')] = abVariant(g); up[upName(g, 'unit')] = unitOf(C.abFeatures[g]); } }); ga('set', 'user_properties', up); } // 訪問者全員に群を付ける（訪問者1人あたり売上を群ごとに出すため）
-    var order = ['orderCoupon', 'orderDone', 'headerSplit', 'countdown', 'source', 'coupon', 'rank', 'shipbar', 'eventOrder', 'interestTop', 'newRepeat', 'catBanner', 'ranking', 'rankAdd', 'proofList', 'listStock', 'bestBadge', 'sizeMemo', 'modelSize', 'lowStock', 'proof', 'offers', 'extraOff', 'coord', 'crossSell', 'cartReminder', 'interestAlert', 'welcomeSpin', 'popup', 'kuji', 'exit'];
+    var order = ['orderCoupon', 'orderDone', 'headerSplit', 'countdown', 'source', 'coupon', 'rank', 'shipbar', 'eventOrder', 'interestTop', 'newRepeat', 'catBanner', 'ranking', 'rankAdd', 'rankBar', 'proofList', 'listStock', 'bestBadge', 'sizeMemo', 'modelSize', 'lowStock', 'proof', 'offers', 'extraOff', 'coord', 'crossSell', 'cartReminder', 'interestAlert', 'welcomeSpin', 'popup', 'kuji', 'exit'];
     var slot = C.topSlot || {};
     if (!PROD && PAGE === 'top' && slot.mode === 'one' && !Q.get('sis_only')) { // トップの「あなた向け枠」は優先順に1つだけ出す
       var so = (slot.order || ['interestTop', 'newRepeat', 'catBanner']).filter(function (k) { return F[k] !== false && FX[k]; });
