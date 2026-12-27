@@ -12,7 +12,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.4 (2026-12-27)';
+  var VER = '購入者クーポン v1.5 (2026-12-27)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -355,7 +355,7 @@
       '<tr><td>テスト送信先</td><td><input class="mt" style="width:100%" value="' + esc(MC.to || DEF.to) + '"></td></tr></table>' +
       '<div class="mm"></div><button class="mo go"' + (sent || !M.cps.length ? ' disabled' : '') + '>送信画面を開く</button>' +
       (sent ? '' : '<button class="un">配ったクーポンを取り消す</button>') +
-      '<div class="mu" style="margin-top:4px">送信画面では、テスト送信 → 届いたメールを確認 → 一括送信 の順に押してください</div>';
+      '<div class="mu" style="margin-top:4px">送信画面では、テスト送信する → 届いたメールを確認 → 本番送信する の順に押してください</div>';
     $('.ms').onchange = async function () { M.sel = this.value; await mailPick().catch(function (e) { $('.mm').innerHTML = '<div class="ng">' + esc(e.message) + '</div>'; }); };
     $('.mj').oninput = function () { cur().sj = this.value; msave(); }; $('.mb').oninput = function () { cur().bd = this.value; msave(); }; $('.mt').oninput = function () { MC.to = this.value; msave(); };
     $('.mo').onclick = mailOpen; if ($('.un')) $('.un').onclick = undo;
@@ -407,12 +407,12 @@
     if (n < g.count) { var e = d.createElement('div'); e.style.cssText = 'color:#e8590c;font-weight:bold'; e.textContent = 'メールアドレスのない' + (g.count - n) + '人には届きません'; f.insertBefore(e, f.firstChild); }
     mark(d, d.querySelector('[name=button]'));
   }
-  async function watch(w, g) { // テスト送信のあとの「一括送信」に枠を付け、押されて次の画面に進んだら備考に記録する
+  async function watch(w, g) { // テスト送信のあとの「本番送信する」に枠を付け、押されて次の画面に進んだら備考に記録する
     var saw = false;
     for (var k = 0; k < 3600; k++) { await sleep(1000);
       try { if (w.closed) break; var d = w.document; if (d.readyState !== 'complete' || !d.body) continue;
         var bs = [].slice.call(d.querySelectorAll('input[type=submit],input[type=button],button')).map(function (b) { return { b: b, t: (b.value || b.textContent || '').trim() }; });
-        var bulk = bs.filter(function (x) { return /一括|ユーザ.*送信/.test(x.t); })[0];
+        var bulk = bs.filter(function (x) { return /本番送信|一括送信|ユーザ.*送信/.test(x.t); })[0];
         if (bulk) { if (!bulk.b.style.outline) mark(d, bulk.b); saw = true; continue; }
         if (saw && /cust_maillist/.test(w.location.pathname) && !bs.some(function (x) { return /テスト送信|送信先を確定|メールリストで確定/.test(x.t); }) && !/エラー|失敗/.test(d.body.innerText)) {
           var t = new Date(Date.now() + 9 * 36e5), s = t.getUTCFullYear() + '/' + pad(t.getUTCMonth() + 1) + '/' + pad(t.getUTCDate()) + ' ' + pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes());
