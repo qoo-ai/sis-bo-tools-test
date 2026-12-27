@@ -27,7 +27,7 @@
   // 依頼シート（貼り付け）
   var SK = 'sis_buyercoupon_sheet_v1', SH; try { SH = JSON.parse(localStorage.getItem(SK)) || null; } catch (e) { SH = null; }
   function tsv(t) { var rows = [], row = [], cell = '', q = false; t = t.replace(/\r\n?/g, '\n'); for (var i = 0; i < t.length; i++) { var c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; } else if (c === '"' && cell === '') q = true; else if (c === '\t') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; } row.push(cell); rows.push(row); return rows; }
-  function dnum(v) { return String(v || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/[,，円枚\s]/g, ''); }
+  function numTxt(v) { return String(v || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/[,，円枚\s]/g, ''); }
   function p2(n) { return ('0' + n).slice(-2); }
   function dparse(v, end) { var m = String(v || '').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/); if (!m) return null; var d = m[1] + '-' + p2(+m[2]) + '-' + p2(+m[3]); return { d: d, dt: d + 'T' + (m[4] != null ? p2(+m[4]) + ':' + m[5] : end ? '23:59' : '00:00') }; }
   function sheetParse(text) {
@@ -41,7 +41,7 @@
       var r = rows[k], no = (k + 1) + '行目', t = g(r, '企画名'), code = g(r, '商品コード'); if (!t && !code) continue;
       if (t) {
         if (plans.some(function (p) { return p.title === t; })) errors.push(no + '：企画名「' + t + '」が2回ある');
-        var a = dparse(g(r, '注文日（開始')), b = dparse(g(r, '注文日（終了')), s = dparse(g(r, '使える期間（開始')), f = dparse(g(r, '使える期間（終了'), true), mn = dnum(g(r, '使える注文金額'));
+        var a = dparse(g(r, '注文日（開始')), b = dparse(g(r, '注文日（終了')), s = dparse(g(r, '使える期間（開始')), f = dparse(g(r, '使える期間（終了'), true), mn = numTxt(g(r, '使える注文金額'));
         cur = { title: t, od1: a ? a.d : '', od2: b ? b.d : '', s: s ? s.dt : '', f: f ? f.dt : '', min: mn, items: [], sj: g(r, 'メール件名'), bd: g(r, 'メール本文'), err: [] }; plans.push(cur);
         if (!a || !b) cur.err.push(no + '：注文日が空か、読めない'); else if (a.d > b.d) cur.err.push(no + '：注文日の終了が開始より前');
         if (!s || !f) cur.err.push(no + '：使える期間が空か、読めない'); else if (s.dt >= f.dt) cur.err.push(no + '：使える期間の終了が開始より前');
@@ -50,7 +50,7 @@
       if (t && (!cur.sj || !cur.bd || cur.sj === '確認中' || cur.bd === '確認中')) cur.err.push(no + '：メールの件名か本文が未記入');
       if (!cur) { errors.push(no + '：企画名がない'); continue; }
       var ck = g(r, 'チェック'); if (ck && ck !== 'OK') cur.err.push(no + '：シートの「チェック」が「' + ck + '」');
-      var amt = dnum(g(r, '1枚の金額')), n = dnum(g(r, '枚数'));
+      var amt = numTxt(g(r, '1枚の金額')), n = numTxt(g(r, '枚数'));
       if (!/^\d{1,2}-\d{5}-\d{4}-\d{2}$/.test(code)) cur.err.push(no + '：商品コードの形が違う（' + (code || '空') + '）');
       if (!/^\d+$/.test(amt) || !(+amt > 0)) cur.err.push(no + '：1枚の金額が読めない'); if (!/^\d+$/.test(n) || !(+n > 0)) cur.err.push(no + '：枚数が読めない');
       if (cur.items.some(function (x) { return x.code === code && x.amt === amt; })) cur.err.push(no + '：同じ商品コードと金額の行が2回ある');
