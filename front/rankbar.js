@@ -5,7 +5,7 @@
    ・読むページ：/shop/customer/menu.aspx（読めないときだけ /shop/customer/history.aspx）。30分に1回・ログイン中だけ
    ・出す場所：PCは左の「現在のランク」の画像と入れ替え、商品ページはカートボタンの上、スマホはページの上
    ・この部品は、呼び出した画面にだけ出る（呼び出し条件は app.js 側で決める）
-   案：n＝つぎの目標を1つだけ大きく（おすすめ）／1＝7番をそのまま大きく／3＝急ぐほうを大きく／9＝特典の差つき
+   案：t＝現在のランク→次の更新まで残り（カウントダウン）→（ランク名）維持まで残り／に昇格まで残り→金額（増田案 2026-12-27）／n＝つぎの目標を1つだけ大きく／1＝7番をそのまま大きく／3＝急ぐほうを大きく／9＝特典の差つき
    しくみ（2026-12-27 増田確認）：
    ・下がる側：出すのは「いまのランクをキープする金額」だけ（2段以上下がりそうな人にも同じ）
    ・上がる側：1つ上のランクを目標に出し、届いたらその次、最後はVIPig。全部届いたら「1/1からVIPig」
@@ -71,7 +71,7 @@
     if (R[me].min > 0) goals.push({ t: 'keep', r: R[me], min: R[me].min });
     for (var u = me - 1; u >= 0; u--) goals.push({ t: 'up', r: R[u], min: R[u].min });
     goals.forEach(function (g) { g.done = amt >= g.min; g.rest = Math.max(0, g.min - amt); });
-    var s = { me: R[me], amt: amt, to: R[i], end: (last.getUTCMonth() + 1) + '/' + last.getUTCDate(), day: (next.getUTCMonth() + 1) + '/1', goals: goals,
+    var s = { me: R[me], amt: amt, to: R[i], end: (last.getUTCMonth() + 1) + '/' + last.getUTCDate(), day: (next.getUTCMonth() + 1) + '/1', endAt: +next - 9 * 36e5, goals: goals,
       next: goals.filter(function (g) { return !g.done; })[0] || null, last: goals.filter(function (g) { return g.done; }).pop() || null, up: null, dn: null, keep: 0, hot: 'up' };
     // 案1・3・9 用（同じしくみを、上と下の2行で出す）
     if (amt < R[me].min) { s.dn = { k: 'warn', a: R[me].min - amt, r: R[i] }; s.up = me > 0 ? { a: R[me - 1].min - amt, r: R[me - 1] } : null; s.hot = 'dn'; }
@@ -110,7 +110,19 @@
     if (s.dn.k === 'stay') return o + 'このままだと' + (w ? s.day + 'から<b>' + nm(s.dn.r) + '</b>' : '<b>' + sh(s.dn.r) + '</b>') + '</span>';
     return o + (s.dn.r === s.me ? nm(s.me) + 'キープ達成' : s.day + 'から' + (w ? nm(s.dn.r) + 'に決定' : sh(s.dn.r) + 'に')) + '</span>';
   }
+  function p2(n) { return ('0' + n).slice(-2); }
+  function left(end) { var ms = Math.max(0, end - Date.now()), x = Math.floor(ms / 1000); return Math.floor(x / 86400) + '日 ' + p2(Math.floor(x % 86400 / 3600)) + ':' + p2(Math.floor(x % 3600 / 60)) + ':' + p2(x % 60); }
+  var QB = '<button type="button" class="sis-rkb-q" aria-label="会員ランクとは" aria-expanded="false">?</button>';
   var V = {
+    t: function (s, w) { // 現在のランク → 次の更新まで残り → （ランク名）維持まで残り／に昇格まで残り → 金額
+      var g = s.next, keep = g && g.t === 'keep', bg = !g ? OKB : keep ? DNB : UPB, c = !g ? '#1F5B33' : keep ? DNC : UPC, px = w ? 16 : 11, n = s.me.n;
+      var top = d('background:' + s.me.bg + ';padding:' + (w ? '10px ' : '8px ') + px + 'px;display:flex;align-items:center;gap:' + (w ? 12 : 8) + 'px', pig(s.me, w ? 58 : 44, w ? 50 : 40) +
+        d('flex:1;min-width:0', d('display:flex;align-items:center;gap:5px;font-size:11px;line-height:1.4;font-weight:700;color:#3A2430;white-space:nowrap', '現在のランク' + QB) + d(Z + 'font-size:' + (w ? 22 : n.length > 6 ? 16 : 18) + 'px;line-height:1.35;white-space:nowrap;color:#3A2430', esc(n))));
+      var cd = d('background:#fff;padding:6px ' + px + 'px;display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12px;line-height:1.5;color:#333;white-space:nowrap', '<span>次の更新まで残り</span><b class="sis-rkb-cd" data-end="' + s.endAt + '" style="font-size:' + (w ? 17 : 15) + 'px;font-variant-numeric:tabular-nums;color:#3A2430">' + left(s.endAt) + '</b>');
+      var goal = g ? d('font-size:' + (w ? 13 : 12) + 'px;line-height:1.5;font-weight:700;white-space:nowrap', esc(g.r.n) + (keep ? '維持まで残り' : 'に昇格まで残り')) + d('white-space:nowrap', money(g.rest, w ? 36 : 30, c))
+        : d('font-size:' + (w ? 13 : 12) + 'px;line-height:1.5;font-weight:700;white-space:nowrap', esc(s.to.n) + (s.to === s.me ? 'の維持が決定' : 'に昇格が決定')) + d(Z + 'display:flex;align-items:center;gap:6px;font-size:' + (w ? 28 : 24) + 'px;line-height:1.3', ic('ok', 18) + '達成');
+      return d('border:2px solid #3A2430;border-radius:12px;overflow:hidden;background:#fff', top + cd + d('background:' + bg + ';color:' + c + ';padding:' + (w ? '8px ' : '7px ') + px + 'px', goal));
+    },
     n: function (s, w) { // つぎの目標を1つだけ大きく。届いたら緑のチェックになり、次の目標に入れ替わる
       var g = s.next, px = w ? 14 : 11, o = '', bg = UPB, c = UPC;
       if (s.last) o += d(F + 'background:' + OKB + ';padding:4px ' + px + 'px;display:flex;align-items:center;gap:5px;font-weight:700;color:#1F5B33;white-space:nowrap', ic('ok') + (s.last.t === 'keep' ? 'キープ達成' : s.day + 'から' + (w ? nm(s.last.r) : sh(s.last.r)) + 'に決定'));
@@ -165,6 +177,7 @@
       var l = D.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@900&display=swap'; D.head.appendChild(l);
     }
     var e = D.createElement('section'); e.className = 'sis-rkb'; e.setAttribute('aria-label', '会員ランク'); e.innerHTML = html(v, s, wide);
+    if (!W.__sisRkbTick) W.__sisRkbTick = setInterval(function () { [].slice.call(D.querySelectorAll('.sis-rkb-cd')).forEach(function (x) { x.textContent = left(+x.getAttribute('data-end')); }); }, 1000);
     var q = e.querySelector('.sis-rkb-q'), t = e.querySelector('.sis-rkb-t'); q.onclick = function (x) { x.preventDefault(); t.hidden = !t.hidden; q.setAttribute('aria-expanded', String(!t.hidden)); };
     return e;
   }
@@ -181,18 +194,18 @@
   var DEMO = { me: '自分', warn: 'あと少しでキープ', far: 'キープまで遠い（VIPig）', kept: 'キープ達成', up: '1つ上に決定', top: 'いちばん上に決定', low: 'いちばん下（こぶた）' };
   var DV = { warn: [2, 32400], far: [0, 20000], kept: [2, 41000], up: [2, 73000], top: [1, 125000], low: [4, 6000] };
   function trial() {
-    var o = { v: 'n', s: 'warn' }; try { o = JSON.parse(localStorage.getItem('sis_rkb_trial2')) || o; } catch (e) {}
+    var o = { v: 't', s: 'warn' }; try { o = JSON.parse(localStorage.getItem('sis_rkb_trial3')) || o; } catch (e) {}
     return read().then(function (me) {
       var box = D.createElement('div'); box.setAttribute('aria-label', 'ランクバーの確認'); box.style.cssText = 'position:fixed;left:8px;bottom:44px;z-index:2147482000;background:#fff;border:1px solid #888;border-radius:8px;padding:8px 10px;font:12px/1.6 sans-serif;color:#222;box-shadow:0 2px 10px rgba(0,0,0,.2);max-width:calc(100vw - 16px)';
-      box.innerHTML = '<b>ランクバーの確認</b>（関係者だけ）<br>案 <select data-k="v" style="font-size:16px"><option value="n">つぎの目標を1つ（おすすめ）</option><option value="1">01 そのまま大きく</option><option value="3">03 急ぐほうを大きく</option><option value="9">09 特典の差つき</option></select><br>状態 <select data-k="s" style="font-size:16px">' + Object.keys(DEMO).map(function (k) { return '<option value="' + k + '">' + DEMO[k] + '</option>'; }).join('') + '</select><div data-m></div>';
+      box.innerHTML = '<b>ランクバーの確認</b>（関係者だけ）<br>案 <select data-k="v" style="font-size:16px"><option value="t">カウントダウン（増田案）</option><option value="n">つぎの目標を1つ</option><option value="1">01 そのまま大きく</option><option value="3">03 急ぐほうを大きく</option><option value="9">09 特典の差つき</option></select><br>状態 <select data-k="s" style="font-size:16px">' + Object.keys(DEMO).map(function (k) { return '<option value="' + k + '">' + DEMO[k] + '</option>'; }).join('') + '</select><div data-m></div>';
       function draw() {
         var x = o.s === 'me' ? me : { me: DV[o.s][0], amt: DV[o.s][1] }, m = box.querySelector('[data-m]');
         if (!x) { clear(); m.textContent = '会員でログインすると、自分の状態が出ます'; return; }
         var w = place(o.v, decide(x.me, x.amt)); m.textContent = '3か月の累計 ' + yen(x.amt) + (w.length ? '' : '（このページには出しません）');
       }
-      [].slice.call(box.querySelectorAll('select')).forEach(function (e) { var k = e.getAttribute('data-k'); e.value = String(o[k]); e.onchange = function () { o[k] = e.value; try { localStorage.setItem('sis_rkb_trial2', JSON.stringify(o)); } catch (x) {} draw(); }; });
+      [].slice.call(box.querySelectorAll('select')).forEach(function (e) { var k = e.getAttribute('data-k'); e.value = String(o[k]); e.onchange = function () { o[k] = e.value; try { localStorage.setItem('sis_rkb_trial3', JSON.stringify(o)); } catch (x) {} draw(); }; });
       D.body.appendChild(box); draw(); return true;
     });
   }
-  W.SISRankBar = { trial: trial, read: read, decide: decide, place: place, clear: clear, html: html, ranks: R, version: '0.2 (2026-12-27)' };
+  W.SISRankBar = { trial: trial, read: read, decide: decide, place: place, clear: clear, html: html, ranks: R, version: '0.3 (2026-12-27)' };
 })();
