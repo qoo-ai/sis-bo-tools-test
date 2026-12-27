@@ -115,7 +115,7 @@
       function big(k) {
         if (k === 'dn' && s.dn.k !== 'warn') return small(k);
         var up = k === 'up', a = up ? s.up.a : s.dn.a, r = up ? s.up.r : s.dn.r;
-        var t = up ? 'で' + (s.keep ? s.day + 'から' + (w ? nm(r) : sh(r)) : (w ? nm(r) + 'に上がる' : sh(r) + 'に')) : (w ? '買わないと' + nm(r) + 'に下がる' : 'ないと' + sh(r));
+        var t = up ? 'で' + (s.keep ? s.day + 'から' + (w ? nm(r) : sh(r)) : (w ? nm(r) + 'に上がる' : sh(r) + 'に')) : (w ? 'ないと' + nm(r) + 'に下がる' : 'ないと' + sh(r));
         var n = '<span style="font-size:13px">あと</span>' + money(a, w ? 30 : 25, up ? UPC : DNC);
         return d(F + 'background:' + (up ? UPB : DNB) + ';padding:' + (w ? '9px 14px' : '7px 11px') + ';display:flex;align-items:center;gap:7px', ic(k === 'up' ? 'up' : 'dn', 18) + d('min-width:0', w ? d('display:flex;align-items:baseline;gap:3px;white-space:nowrap', n + '<span style="font-size:12px;font-weight:700">' + t + '</span>') : d('white-space:nowrap', n) + d('font-size:12px;font-weight:700;line-height:1.4;white-space:nowrap', t)));
       }
