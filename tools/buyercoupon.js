@@ -12,7 +12,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.3 (2026-12-27)';
+  var VER = '購入者クーポン v1.4 (2026-12-27)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -360,6 +360,9 @@
     $('.mj').oninput = function () { cur().sj = this.value; msave(); }; $('.mb').oninput = function () { cur().bd = this.value; msave(); }; $('.mt').oninput = function () { MC.to = this.value; msave(); };
     $('.mo').onclick = mailOpen; if ($('.un')) $('.un').onclick = undo;
   }
+  // メルカートのメールは「〜」「−」などの一部の文字を受け付けない（2026-12-27 本番で確認）。使える同じ形の文字に直し、直せない文字は送信画面を開く前に知らせる
+  function okText(v) { return v.replace(/\u301c/g, '\uff5e').replace(/\u2212/g, '\uff0d').replace(/\u2014/g, '\u2015').replace(/\u2016/g, '\u2225').replace(/\u00a0/g, ' '); }
+  function badChars(v) { var o = []; for (var c of v) { if (o.indexOf(c) >= 0) continue; try { sjis(c); } catch (e) { o.push(c); } } return o; }
   function mmsg(t, c) { var e = $('.mm'); if (e) e.innerHTML = '<div class="' + (c || 'mu') + '">' + esc(t) + '</div>'; }
   function mark(d, el) { if (!el) return; el.style.outline = '3px solid #fd7e14'; el.style.outlineOffset = '2px'; try { el.scrollIntoView({ block: 'center' }); } catch (e) {} }
   async function mailOpen() {
@@ -368,6 +371,7 @@
     if (!sj || !bd.trim()) return mmsg('件名と本文を入れてください', 'ng');
     if (/\{使える期間\}/.test(sj + bd) && !tm) return mmsg('使える期間の記録がないグループです。{使える期間} を実際の日付に書き換えてください', 'ng');
     sj = sj.replace(/\{使える期間\}/g, tm); bd = bd.replace(/\{使える期間\}/g, tm);
+    sj = okText(sj); bd = okText(bd); var bad = badChars(sj + bd); if (bad.length) return mmsg('メールに使えない文字があります：' + bad.join(' ') + '　件名か本文から消してください', 'ng');
     var w = window.open('about:blank', '_blank'); if (!w) return mmsg('タブを開けません。アドレスバー右のポップアップ表示から「常に許可」にして、もう一度押してください', 'ng');
     $('.mo').disabled = true; if ($('.un')) $('.un').disabled = true;
     try {
