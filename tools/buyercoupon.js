@@ -12,7 +12,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.6 (2026-12-27)';
+  var VER = '購入者クーポン v1.7 (2026-12-27)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -195,7 +195,7 @@
     var inp = function (k, t, w, ph) { return '<input type="' + t + '" class="cf" data-k="' + k + '" value="' + esc(CFG[k]) + '" style="width:' + w + 'px"' + (ph ? ' placeholder="' + ph + '"' : '') + '>'; };
     var h = '<table><tr><td style="width:110px">名前</td><td>' + inp('title', 'text', 200, '例：2027福袋') + ' <span class="mu">クーポン名・グループ名に付く</span></td></tr>' +
       '<tr><td>対象の注文日</td><td>' + inp('od1', 'date', 140) + ' 〜 ' + inp('od2', 'date', 140) + '</td></tr>' +
-      '<tr><td>試しに配る会員番号</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:200px" placeholder="空＝購入者全員に配る"> <span class="mu">入れるとその会員だけに、1つ買った分を配る</span></td></tr>' +
+      '<tr><td>会員番号を指定</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:200px" placeholder="空＝購入者全員に配る"> <span class="mu">入れるとその会員だけに、1つ買った分を配る（試し・あとから会員と分かった人）</span></td></tr>' +
       '<tr><td>使える期間</td><td>' + inp('s', 'datetime-local', 190) + ' 〜 ' + inp('f', 'datetime-local', 190) + '</td></tr></table>' +
       '<h4>商品ごとのクーポン（1つ買うごと）</h4><table><tr><th>商品コード</th><th>1枚の金額</th><th>枚数</th><th></th></tr>';
     CFG.items.forEach(function (x, i) {
@@ -230,7 +230,7 @@
       var sp = byCode[l.code]; if (!sp || !l.q) return;
       if (od.can[l.no]) { canN += l.q; return; }
       var m = od.mem[l.no]; if (m == null) return;
-      if (!m) { guest += l.q; return; }
+      if (!m || /^-?\d+$/.test(m) && +m <= 0) { guest += l.q; return; } // ゲスト購入は、注文検索のCSVで会員番号が「-1」になる（空ではない）。会員として数えると、宛先に -1 が入り取込が止まる
       bags += l.q; buyers[m] = (buyers[m] || 0) + l.q;
       sp.forEach(function (s) { amts[s.amt] = 1; var k = m + '|' + s.amt; need[k] = (need[k] || 0) + s.n * l.q; });
     });
