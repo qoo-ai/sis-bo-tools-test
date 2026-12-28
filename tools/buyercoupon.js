@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.8 (2026-12-28)';
+  var VER = '購入者クーポン v1.8.1 (2026-12-28)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -377,7 +377,7 @@
   var DEF = { sj: '【drug store’s WEBSHOP 限定福袋】お年玉クーポン付与のお知らせ', to: 'qoo.masuda@gmail.com, seki_yu@drugstores.co.jp, info@drugstores-shop.com', bd: ['いつもdrug store’s WEBをご利用いただきましてありがとうございます。', '', 'この度は、WEB限定お年玉クーポンチケット付き福袋をご注文いただき、誠にありがとうございます。', '', '福袋の特典であるお年玉クーポンを付与いたしましたので、マイページよりご確認ください。', '', '【クーポンご利用期間】', '{使える期間}', '', '【クーポンのご利用方法】', '下記ご利用ガイドの「クーポン及びクーポンコードについて」をご確認ください。', 'https://www.drugstores-shop.com/shop/pages/guide.aspx#guide_14', '', 'この度は福袋をご注文いただき、本当にありがとうございました！！', '2027年もお年玉クーポンを使って、drug store’s WEBでのお買い物をお楽しみいただければ幸いです♪', '', '今後ともdrug store’s WEBをよろしくお願いいたします。'].join('\n') };
   var M = { list: [], sel: '', cps: [], g: null, busy: false }, MC; try { MC = JSON.parse(localStorage.getItem(MK)) || {}; } catch (e) { MC = {}; }
   function msave() { try { localStorage.setItem(MK, JSON.stringify(MC)); } catch (e) {} }
-  function cur() { return MC[M.sel] || (MC[M.sel] = { sj: DEF.sj, bd: DEF.bd }); }
+  function cur() { if (!MC[M.sel]) { var p = sheetPlan(M.sel.slice(0, M.sel.length - ALL.length)); MC[M.sel] = { sj: p ? p.sj : '', bd: p ? p.bd : '' }; } return MC[M.sel]; } // 件名と本文は依頼シートから。シートを貼っていないパソコンでは空（別の企画の文面を誤って送らないため）
   function jday(s) { var n = dnum(s), d = new Date(n * 864e5); return isNaN(n) ? '' : d.getUTCFullYear() + '年' + (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日(' + '日月火水木金土'[d.getUTCDay()] + ')'; }
   function hm(s) { return (String(s).match(/(\d{1,2}:\d{2})/) || [])[1] || ''; }
   function termText(rm) { // グループの備考に残した使える期間 → 2027年1月1日(金)〜2027年6月30日(水)
