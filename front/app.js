@@ -1213,14 +1213,35 @@
     });
   };
 
-  /* 04 会員ランクバー（部品は rankbar.js）。rankBar.audience が "staff" の間は、関係者の端末（?sis_me=A を開いた端末・テスト用の会員）にだけ読み込む。
-     お客様の端末では何も読み込まず、何も出さない */
+  /* 04 会員ランクバー（部品は rankbar.js）。
+     rankBar.audience が "ab" のとき：ログイン中の会員に出す。prod.abFeatures.rankBar（gate:true・unit:"member"）があればA/B（出す／出さない）に分ける。
+       比べる対象＝ログイン中で、ランクと金額を読めた会員。両方の側で1訪問1回だけ記録し（eligible／holdout）、出さない側はそこで止める
+     それ以外（"staff"）：関係者の端末（?sis_me=A を開いた端末・テスト用の会員）にだけ読み込む。お客様の端末では何も読み込まず、何も出さない */
   FX.rankBar = function () {
     var cfg = C.rankBar || {}; if (!cfg.on) return;
-    if (cfg.audience === 'staff' && !STAFF) return;
+    var staffOnly = cfg.audience !== 'ab';
+    if (staffOnly && !STAFF) return;
     if (PAGE === 'order' || PAGE === 'cart') return;
+    var login = [].slice.call(D.scripts).some(function (x) { return !x.src && /user_id\s*:\s*['"][^'"]+['"]/.test(x.textContent); }); // いまログイン中か（rankbar.js と同じ見分け方）
+    if (!staffOnly && !login) return; // 未ログインの人には読み込まない
     var s = D.createElement('script'); s.src = CDN + 'rankbar.js'; s.charset = 'utf-8'; s.async = true;
-    s.onload = function () { var B = window.SISRankBar; if (!B) return; if (cfg.audience === 'staff') B.trial(); SIS.active.rankBar = '確認中（関係者だけ）'; };
+    s.onload = function () {
+      var B = window.SISRankBar; if (!B) return;
+      if (staffOnly) { B.trial(); SIS.active.rankBar = '確認中（関係者だけ）'; return; }
+      B.read().then(function (st) {
+        if (!st) { SIS.active.rankBar = '対象外（ランク・金額を読めない）'; return; }
+        var d = B.decide(st.me, st.amt), state = B.stateOf(d);
+        if (gate('rankBar')) { SIS.active.rankBar = '出さない側'; return; }
+        var where = B.place(cfg.design || 'f', d); if (!where.length) { SIS.active.rankBar = 'このページには置き場所なし'; return; }
+        SIS.active.rankBar = where.join('・') + '（' + state + '）';
+        track('rankBar', 'impression', { sis_label: state });
+        [].slice.call(D.querySelectorAll('.sis-rkb')).forEach(function (e) {
+          var q = e.querySelector('.sis-rkb-q'), a = e.querySelector('.sis-rkb-t a');
+          if (q) q.addEventListener('click', function () { track('rankBar', 'click', { sis_label: 'help' }); });
+          if (a) a.addEventListener('click', function () { track('rankBar', 'click', { sis_label: 'rank_page' }); });
+        });
+      });
+    };
     D.head.appendChild(s);
   };
 

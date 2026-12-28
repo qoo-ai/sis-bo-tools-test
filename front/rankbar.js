@@ -79,6 +79,14 @@
     return s;
   }
 
+  function stateOf(s) { // 計測用の状態名（吹き出し型の出し分けと同じ順）
+    var keep = s.goals[0] && s.goals[0].t === 'keep' ? s.goals[0] : null, up1 = s.goals.filter(function (x) { return x.t === 'up'; })[0] || null;
+    if (keep && !keep.done) return 'keep_todo';
+    if (up1 && up1.done) return 'up_done';
+    if (up1) return keep ? 'keep_done' : 'up_todo';
+    return 'top_done';
+  }
+
   /* ---------- 見た目 ---------- */
   var Z = "font-family:'Zen Maru Gothic','Hiragino Maru Gothic ProN','Noto Sans JP',sans-serif;font-weight:900;";
   function d(st, c) { return '<div style="' + st + '">' + c + '</div>'; }
@@ -228,5 +236,5 @@
       D.body.appendChild(box); draw(); return true;
     });
   }
-  W.SISRankBar = { trial: trial, read: read, decide: decide, place: place, clear: clear, html: html, ranks: R, version: '0.4 (2026-12-28)' };
+  W.SISRankBar = { trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.5 (2026-12-28)' };
 })();

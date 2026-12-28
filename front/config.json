@@ -1,7 +1,7 @@
 {
   "_readme": "drug store's 売上施策の設定。数字・期限・クーポンはすべて実在のもの（ガイド／BO設定）だけを書く。施策を止めるときは on を false にしてコミット。全停止は enabled を false。",
   "enabled": true,
-  "version": "2.1.0",
+  "version": "2.2.0",
   "lowStockMax": 3,
   "stockSource": "page",
   "stockCommentLimit": 1,
@@ -413,7 +413,7 @@
     "_order": "ログイン中の会員はランク（次のランクまでの金額）を最優先。PCは左の「現在のランク」の下に出すので帯は使わない"
   },
   "rankBar": {
-    "_readme": "04 会員ランクバー。audience: staff＝関係者の端末だけに出す（確認用の切り替えつき）。お客様に出す設定はまだない",
+    "_readme": "04 会員ランクバー。audience: staff＝関係者の端末だけに出す（確認用の切り替えつき）。ab＝ログイン中の会員に出す。A/Bにするときは prod.abFeatures に \"rankBar\": { \"weights\": [50, 50], \"gate\": true, \"unit\": \"member\", \"seed\": 番号 } を足す（番号＝会員ランクの人数が両側でそろう番号を事前に選ぶ）。design＝出す案（f＝吹き出し型）",
     "on": true,
     "audience": "staff"
   },
