@@ -137,10 +137,10 @@
       function sub(t, b) { return d('font-size:' + T.sub + 'px;line-height:1.6;' + (b ? 'font-weight:700;' : '') + 'color:' + INK, t); }
       function to(r, t) { return '<span><span style="white-space:nowrap">' + nm(r) + '</span><span style="white-space:nowrap">' + t + '</span></span>'; }
       var L;
-      if (keep && !keep.done) L = big(to(me, 'キープまで') + amt(keep.rest)) + sub(esc(keep.rest <= 10000 ? T.tNear : T.tKeep));
-      else if (up1 && up1.done) L = g ? big(to(g.r, 'まで') + amt(g.rest)) + sub('<span style="white-space:nowrap">ランクアップ確定！</span><span style="white-space:nowrap">来月は' + nm(s.to) + '♪</span>', 1)
+      if (keep && !keep.done) L = big(to(me, 'のキープまで') + amt(keep.rest)) + sub(esc(keep.rest <= 10000 ? T.tNear : T.tKeep));
+      else if (up1 && up1.done) L = g ? big(to(g.r, 'に昇格まで') + amt(g.rest)) + sub('<span style="white-space:nowrap">ランクアップ確定！</span><span style="white-space:nowrap">来月は' + nm(s.to) + '♪</span>', 1)
         : d('font-size:' + (T.big + 1) + 'px;line-height:1.5;font-weight:700;color:' + INK, 'ランクアップ確定！<span style="white-space:nowrap">来月は' + nm(s.to) + '♪</span>');
-      else if (up1) L = big(to(up1.r, 'まで') + amt(up1.rest)) + (keep ? sub(nm(me) + 'キープ達成！', 1) : sub(esc(T.tUp)));
+      else if (up1) L = big(to(up1.r, 'に昇格まで') + amt(up1.rest)) + (keep ? sub(nm(me) + 'キープ達成！', 1) : sub(esc(T.tUp)));
       else L = d('font-size:' + (T.big + 1) + 'px;line-height:1.5;font-weight:700;white-space:nowrap;color:' + INK, nm(me) + 'キープ達成！') + sub('来月も' + nm(me) + '♪');
       var e = s.end.split('/'), dt = '<span style="white-space:nowrap">' + e[0] + '月' + e[1] + '日まで</span>', rest = '<span style="white-space:nowrap">残り<b class="sis-rkb-cd" data-fmt="jp" data-end="' + s.endAt + '" style="margin-left:2px;color:' + INK + ';font-variant-numeric:tabular-nums">' + left2(s.endAt) + '</b></span>';
       var lim = g ? d('margin-top:6px;padding-top:5px;border-top:1px solid #E5E5E5;display:flex;flex-wrap:wrap;gap:0 6px;font-size:' + T.lim + 'px;line-height:1.5;color:' + MU, T.limMode === 'date' ? dt : T.limMode === 'both' ? dt + rest : '<span style="white-space:nowrap">' + esc(T.tCd) + '</span>' + rest) : '';
@@ -283,5 +283,5 @@
       D.body.appendChild(box); draw(); return true;
     });
   }
-  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.11 (2026-12-29)' };
+  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.12 (2026-12-29)' };
 })();
