@@ -1236,7 +1236,7 @@
         SIS.active.rankBar = where.join('・') + '（' + state + '）';
         track('rankBar', 'impression', { sis_label: state });
         [].slice.call(D.querySelectorAll('.sis-rkb')).forEach(function (e) {
-          var q = e.querySelector('.sis-rkb-q, .sis-rkb-w'), a = e.querySelector('.sis-rkb-t a');
+          var q = e.querySelector('.sis-rkb-q, .sis-rkb-w'), a = e.querySelector('.sis-rkb-l, .sis-rkb-t a');
           if (q) q.addEventListener('click', function () { track('rankBar', 'click', { sis_label: 'help' }); });
           if (a) a.addEventListener('click', function () { track('rankBar', 'click', { sis_label: 'rank_page' }); });
         });

@@ -122,13 +122,14 @@
   function left(end) { var ms = Math.max(0, end - Date.now()), x = Math.floor(ms / 1000); return Math.floor(x / 86400) + '日 ' + p2(Math.floor(x % 86400 / 3600)) + ':' + p2(Math.floor(x % 3600 / 60)) + ':' + p2(x % 60); }
   function left2(end) { var ms = Math.max(0, end - Date.now()), x = Math.floor(ms / 1000); return Math.floor(x / 86400) + '日' + Math.floor(x % 86400 / 3600) + '時間' + p2(Math.floor(x % 3600 / 60)) + '分' + p2(x % 60) + '秒'; }
   /* 吹き出し型の細かい数字・色・文。お客様の画面ではこの既定値のまま。関係者の確認パネル（trial）からだけ変えられる */
-  var T0 = { head: 'banner', amt: 26, big: 14, sub: 13, lim: 12, name: 16, face: 44, rad: 6, bw: 1, padY: 10, padX: 12, gap: 8, kc: '#E2601E', ink: '#444444', line: '#BBBBBB', limMode: 'cd', whatPos: 'top',
-    tNear: 'あと少しでキープできるよ！', tKeep: 'お買い物でキープしよう！', tUp: 'お買い物でランクアップしよう！', tCd: 'ランク更新まで', tWhat: '会員ランクとは' };
+  var T0 = { head: 'banner', amt: 26, big: 14, sub: 13, lim: 12, name: 16, face: 44, rad: 6, bw: 1, padY: 10, padX: 12, gap: 8, kc: '#E2601E', ink: '#444444', line: '#BBBBBB', limMode: 'cd', whatPos: 'top', whatMode: 'link',
+    tNear: 'あと少しでキープできるよ！', tKeep: 'お買い物でキープしよう！', tUp: 'お買い物でランクアップしよう！', tCd: 'ランク更新まで', tWhat: '会員ランクとは', tLink: '会員ランクについてはこちら' };
+  var CTX = {}; // いま描いている場所（left＝PC左上）
   var T = {}; Object.keys(T0).forEach(function (k) { T[k] = T0[k]; });
   var QB = '<button type="button" class="sis-rkb-q" aria-label="会員ランクとは" aria-expanded="false">?</button>';
   var V = {
     f: function (s, w) { // 吹き出し型（関様 2026-12-28）。見た目はサイトに合わせる：文字はサイトと同じ書体・色（#444）、線は細いグレー、色は金額の数字だけ
-      var INK = T.ink, MU = '#666666', AC = T.kc, LN = T.line, me = s.me, g = s.next, ban = T.head === 'banner';
+      var INK = T.ink, MU = '#666666', AC = T.kc, LN = T.line, me = s.me, g = s.next, ban = T.head === 'banner' || (T.head === 'auto' && !!CTX.left);
       var keep = s.goals[0] && s.goals[0].t === 'keep' ? s.goals[0] : null, up1 = s.goals.filter(function (x) { return x.t === 'up'; })[0] || null;
       function num(n) { return Math.max(0, Math.round(n)).toLocaleString('ja-JP'); }
       function amt(n) { return '<span style="flex:0 0 100%;display:flex;align-items:baseline;white-space:nowrap;font-size:' + (T.big + 1) + 'px;line-height:1.25">あと<b style="font-size:' + T.amt + 'px;line-height:1.2;color:' + AC + ';font-variant-numeric:tabular-nums;margin:0 3px">' + num(n) + '</b>円</span>'; }
@@ -145,15 +146,17 @@
       var side = w && !ban, bd = T.bw + 'px solid ' + LN; // side＝ぶたが左、吹き出しが右（商品ページのPC）
       var tail = '<span aria-hidden="true" style="position:absolute;' + (side ? 'left:-6px;top:22px;border-bottom:' + bd : (ban ? 'right:52px' : 'left:17px') + ';top:-6px;border-top:' + bd) + ';width:10px;height:10px;background:#fff;border-left:' + bd + ';transform:rotate(45deg)"></span>';
       var bub = d('position:relative;border-radius:' + T.rad + 'px;background:#fff;border:' + bd + ';padding:' + T.padY + 'px ' + T.padX + 'px', tail + L + lim);
-      var top = T.whatPos === 'top' && !ban, wb = '<button type="button" class="sis-rkb-w" aria-expanded="false"' + (top ? ' style="font-size:11px;padding:2px 0"' : '') + '>' + esc(T.tWhat) + '<span aria-hidden="true">?</span></button>';
-      var foot = top ? '' : d('margin-top:2px;text-align:right;line-height:1', wb);
+      var top = T.whatPos === 'top' && !ban, lk = T.whatMode === 'link';
+      var wb = CTX.left && lk ? '' : lk ? '<a class="sis-rkb-l" href="/shop/pages/rank.aspx"' + (top ? ' style="font-size:11px"' : '') + '>' + esc(T.tLink) + '</a>'
+        : '<button type="button" class="sis-rkb-w" aria-expanded="false"' + (top ? ' style="font-size:11px;padding:2px 0"' : '') + '>' + esc(T.tWhat) + '<span aria-hidden="true">?</span></button>';
+      var foot = top || !wb ? '' : d('margin-top:' + (lk ? 6 : 2) + 'px;text-align:right;line-height:1', wb);
       if (ban) return d('max-width:250px;font-family:inherit;color:' + INK, '<img src="' + IMG + 'rank_' + me.im.replace('.png', '.jpg') + '" alt="現在のランク ' + esc(me.n) + '" width="250" height="100" style="display:block;width:100%;height:auto;margin:0 0 ' + T.gap + 'px">' + bub + foot);
       var lab = '<span style="font-size:11px;line-height:1.4;color:' + MU + ';white-space:nowrap">現在のランク</span>';
       var fz = side ? T.face + 12 : T.face, fc = d('flex:none;width:' + fz + 'px;height:' + fz + 'px;border-radius:50%;background:' + me.bg + ';display:flex;align-items:center;justify-content:center', pig(me, Math.round(fz * .75), Math.round(fz * .66)));
       var name = d('font-size:' + (side ? (me.n.length > 6 ? T.name - 4 : T.name - 2) : T.name) + 'px;line-height:1.35;font-weight:700;color:' + INK + ';white-space:nowrap', esc(me.n));
       var who = side ? d('flex:none;width:' + Math.max(92, fz + 24) + 'px;display:flex;flex-direction:column;align-items:center', fc + d('margin-top:3px;line-height:1', lab) + name)
         : d('display:flex;align-items:center;gap:8px', fc + d('flex:1;min-width:0', (top ? d('display:flex;justify-content:space-between;align-items:center;gap:6px', lab + wb) : lab) + name));
-      var right = side ? d('flex:1;min-width:0', (top ? d('text-align:right;line-height:1;margin:-2px 0 3px', wb) : '') + bub) : bub;
+      var right = side ? d('flex:1;min-width:0', (top && wb ? d('text-align:right;line-height:1;margin:-2px 0 5px', wb) : '') + bub) : bub;
       return d('font-family:inherit;color:' + INK, d('display:flex;' + (side ? 'align-items:center;gap:' + (T.gap + 4) + 'px' : 'flex-direction:column;gap:' + (T.gap + 2) + 'px'), who + right) + foot);
     },
     t: function (s, w) { // 現在のランク → 次の更新まで残り → （ランク名）維持まで残り／に昇格まで残り → 金額
@@ -212,23 +215,24 @@
   var CSS = '.sis-rkb{box-sizing:border-box;text-align:left;color:#444;font-family:inherit;position:relative}.sis-rkb *{box-sizing:border-box}' +
     '.sis-rkb-q{all:unset;cursor:pointer;position:relative;width:16px;height:16px;box-sizing:border-box;border:1px solid #3A2430;border-radius:50%;font-size:11px;line-height:14px;font-weight:700;text-align:center;color:#3A2430}.sis-rkb-q:after{content:"";position:absolute;inset:-10px}.sis-rkb-q:focus-visible{outline:2px solid #1D5FA6;outline-offset:2px}' +
     '.sis-rkb-w{all:unset;cursor:pointer;position:relative;display:inline-flex;align-items:center;gap:4px;padding:4px 0;font-size:12px;line-height:1.4;color:#666;white-space:nowrap;flex:none}.sis-rkb-w span{width:15px;height:15px;box-sizing:border-box;border:1px solid #888;border-radius:50%;font-size:10px;line-height:13px;text-align:center}.sis-rkb-w:after{content:"";position:absolute;inset:-6px -4px}.sis-rkb-w:focus-visible{outline:2px solid #1D5FA6;outline-offset:2px}' +
+    '.sis-rkb-l{position:relative;display:inline-block;padding:2px 0 2px 14px;font-size:13px;line-height:1.4;color:#444;text-decoration:none;white-space:nowrap}.sis-rkb-l:before{content:"";position:absolute;left:1px;top:50%;width:6px;height:6px;margin-top:-4px;border-top:1px solid #666;border-right:1px solid #666;transform:rotate(45deg)}.sis-rkb-l:after{content:"";position:absolute;inset:-6px -4px}.sis-rkb-l:hover{text-decoration:underline}.sis-rkb-l:focus-visible{outline:2px solid #1D5FA6;outline-offset:2px}' +
     '.sis-rkb-t{margin-top:6px;padding:10px 12px;background:#fff;border:1px solid #D9D9D9;border-radius:8px;font-size:12px;line-height:1.6}.sis-rkb-t a{color:#444;text-decoration:underline}.sis-rkb-t[hidden]{display:none}';
-  function html(v, s, wide) { return V[v](s, wide) + '<div class="sis-rkb-t" hidden>過去3ヶ月のお買い物金額' + (v === 'f' ? '' : '（いま ' + yen(s.amt) + '）') + 'で決まり、毎月1日に更新されます。<a href="/shop/pages/rank.aspx">会員ランクについて</a></div>'; }
-  function build(v, s, wide) {
+  function html(v, s, wide, ctx) { CTX = ctx || {}; var h = V[v](s, wide); CTX = {}; return h + '<div class="sis-rkb-t" hidden>過去3ヶ月のお買い物金額' + (v === 'f' ? '' : '（いま ' + yen(s.amt) + '）') + 'で決まり、毎月1日に更新されます。<a href="/shop/pages/rank.aspx">会員ランクについて</a></div>'; }
+  function build(v, s, wide, ctx) {
     if (!D.getElementById('sis-rkb-css')) {
       var c = D.createElement('style'); c.id = 'sis-rkb-css'; c.textContent = CSS; D.head.appendChild(c);
       if (v !== 'f') { var l = D.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@900&display=swap'; D.head.appendChild(l); }
     }
-    var e = D.createElement('section'); e.className = 'sis-rkb'; e.setAttribute('aria-label', '会員ランク'); e.innerHTML = html(v, s, wide);
+    var e = D.createElement('section'); e.className = 'sis-rkb'; e.setAttribute('aria-label', '会員ランク'); e.innerHTML = html(v, s, wide, ctx);
     if (!W.__sisRkbTick) W.__sisRkbTick = setInterval(function () { [].slice.call(D.querySelectorAll('.sis-rkb-cd')).forEach(function (x) { x.textContent = (x.getAttribute('data-fmt') === 'jp' ? left2 : left)(+x.getAttribute('data-end')); }); }, 1000);
-    var q = e.querySelector('.sis-rkb-q, .sis-rkb-w'), t = e.querySelector('.sis-rkb-t'); q.onclick = function (x) { x.preventDefault(); t.hidden = !t.hidden; q.setAttribute('aria-expanded', String(!t.hidden)); };
+    var q = e.querySelector('.sis-rkb-q, .sis-rkb-w'), t = e.querySelector('.sis-rkb-t'); if (q) q.onclick = function (x) { x.preventDefault(); t.hidden = !t.hidden; q.setAttribute('aria-expanded', String(!t.hidden)); };
     return e;
   }
   function clear() { [].slice.call(D.querySelectorAll('.sis-rkb')).forEach(function (e) { e.remove(); }); var o = D.querySelector('div.block-mypage--myrank'); if (o && o.getAttribute('data-sis-hide')) { o.style.removeProperty('display'); o.removeAttribute('data-sis-hide'); } }
   function place(v, s) { // 置き場所。どこにも置けなければ何もしない（元の「現在のランク」はそのまま）
     clear(); var done = [], old = D.querySelector('div.block-mypage--myrank'), goods = /^\/shop\/g\//.test(P);
     if (/^\/shop\/(order|cart|customer)\//.test(P)) return done;
-    if (old && old.offsetParent) { var a = build(v, s, false); a.style.cssText = 'width:100%;max-width:250px;margin:0 0 12px'; old.parentNode.insertBefore(a, old); old.style.setProperty('display', 'none', 'important'); old.setAttribute('data-sis-hide', '1'); done.push('左上'); }
+    if (old && old.offsetParent) { var a = build(v, s, false, { left: true }); a.style.cssText = 'width:100%;max-width:250px;margin:0 0 12px'; old.parentNode.insertBefore(a, old); old.style.setProperty('display', 'none', 'important'); old.setAttribute('data-sis-hide', '1'); done.push('左上'); }
     if (goods) { var btn = D.querySelector('.block-add-cart'); if (btn) { var bw = btn.getBoundingClientRect().width, b = build(v, s, bw >= 340); b.style.cssText = 'width:100%;max-width:400px;margin:0 0 14px;order:' + getComputedStyle(btn).order; /* 商品ページの右側はCSSの order で並んでいるので、カートボタンと同じ順番にそろえる */ btn.parentNode.insertBefore(b, btn); done.push('カートボタンの上'); } }
     else if (SP) { var h = D.querySelector('#header, header, .pane-header'); if (h) { var c = build(v, s, innerWidth >= 360); c.style.cssText = 'margin:10px 12px;max-width:480px'; h.parentNode.insertBefore(c, h.nextSibling); done.push('上'); } }
     return done;
@@ -256,7 +260,8 @@
       var IN = 'font-size:16px;box-sizing:border-box;border:1px solid #999;border-radius:4px;padding:2px 4px;background:#fff;color:#222';
       var tn = D.createElement('details'); tn.style.cssText = 'margin-top:6px;border-top:1px solid #ddd;padding-top:6px';
       tn.innerHTML = '<summary style="cursor:pointer;font-weight:700">細かく調整（吹き出し型）</summary><div style="max-height:46vh;overflow:auto;margin-top:6px;padding-right:4px">' +
-        '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0">上の部分<select data-t="head" style="' + IN + '"><option value="banner">サイトのランク画像</option><option value="pig">ぶたの丸とランク名</option></select></label>' +
+        '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0">上の部分<select data-t="head" style="' + IN + '"><option value="banner">サイトのランク画像</option><option value="pig">ぶたの丸とランク名</option><option value="auto">PC左上だけ画像</option></select></label>' +
+        '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0">説明の出し方<select data-t="whatMode" style="' + IN + '"><option value="link">サイトと同じリンク</option><option value="toggle">「会員ランクとは ？」</option></select></label>' +
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0">期限の出し方<select data-t="limMode" style="' + IN + '"><option value="cd">残り◯日◯時間◯分◯秒</option><option value="date">◯月◯日まで</option><option value="both">両方</option></select></label>' +
         '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:3px 0">「会員ランクとは」の場所<select data-t="whatPos" style="' + IN + '"><option value="top">右上</option><option value="bottom">右下</option></select></label>' +
         F.map(function (f) {
@@ -277,5 +282,5 @@
       D.body.appendChild(box); draw(); return true;
     });
   }
-  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.9 (2026-12-29)' };
+  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.10 (2026-12-29)' };
 })();
