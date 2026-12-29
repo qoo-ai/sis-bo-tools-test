@@ -13,7 +13,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.8.1 (2026-12-28)';
+  var VER = '購入者クーポン v1.9 (2026-12-29)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -62,10 +62,10 @@
   function sheetPlan(t) { return SH ? SH.plans.filter(function (p) { return p.title === t; })[0] : null; }
   function sheetBox() {
     var css = 'border:1px solid #ddd;border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#fafafa';
-    if (!SH) return '<div class="sh" style="' + css + '"><b>依頼シートを貼り付ける</b><div class="mu">依頼シートを開いて全体を選んでコピー（Cmd＋A → Cmd＋C。Windowsは Ctrl）し、下の欄をクリックして貼り付け（Cmd＋V）</div><textarea class="st" rows="3" placeholder="ここに貼り付け"></textarea><div class="se ng"></div></div>';
+    if (!SH) return '<div class="sh" style="' + css + '"><textarea class="st" rows="2" placeholder="依頼シートを全選択してコピーし、ここに貼り付け"></textarea><div class="se ng"></div></div>';
     var p = sheetPlan(CFG.title);
-    return '<div class="sh" style="' + css + '"><b>依頼シート</b> <span class="mu">' + esc(SH.at) + ' に貼り付け・' + SH.plans.length + '企画</span>　<a href="#" class="sr">貼り直す</a><div style="margin-top:4px">企画 <select class="sp" style="width:auto;min-width:180px">' + SH.plans.map(function (x) { return '<option value="' + esc(x.title) + '"' + (x.title === CFG.title ? ' selected' : '') + '>' + esc(x.title) + (x.err.length ? '（シートに未記入・誤りあり）' : '') + '</option>'; }).join('') + '</select></div>' +
-      (p && p.err.length ? '<div class="wa" style="margin-top:4px">この企画はまだ配れません。シートを直して貼り直してください<br>' + p.err.map(esc).join('<br>') + '</div>' : '<div class="mu">下の値はシートの内容です。直すときはシートを直して貼り直す</div>') + '</div>';
+    return '<div class="sh" style="' + css + '">企画 <select class="sp" style="width:auto;min-width:180px">' + SH.plans.map(function (x) { return '<option value="' + esc(x.title) + '"' + (x.title === CFG.title ? ' selected' : '') + '>' + esc(x.title) + (x.err.length ? '（未記入あり）' : '') + '</option>'; }).join('') + '</select>　<a href="#" class="sr">貼り直す</a> <span class="mu">' + esc(SH.at) + '</span>' +
+      (p && p.err.length ? '<div class="wa" style="margin-top:4px">シートを直して貼り直す<br>' + p.err.map(esc).join('<br>') + '</div>' : '') + '</div>';
   }
 
   var old = document.getElementById('sisbc'); if (old) old.remove();
@@ -225,6 +225,7 @@
     fd.set('bonus_type', '0'); fd.set('coupon_cut_price', String(c.amt));
     fd.set('customer_allotment', '0'); fd.set('customer_group_name', c.group);
     fd.set('condition_term', 'true'); fd.set('s_dt', c.s); fd.set('f_dt', c.f); fd.set('status', '0');
+    fd.set('is_coupon_return', '1'); // クーポン再利用可否「注文がキャンセル・返品された場合にクーポンを戻す」。手で作ってきた福袋・HB・会員ランクのクーポンと同じ（v1.9）
     if (c.min) { fd.set('subtotal_min', String(c.min)); fd.set('subtotal_max', ''); fd.set('condition_subtotal', 'true'); } // 「○円以上の注文で使える」。会員ランク特典のツール（coupon.js）と同じ欄
     fd.set('cmdInsert', f.querySelector('[name=cmdInsert]').value);
     var t = new DOMParser().parseFromString(await (await fetch(BO + '/' + path, { method: 'POST', body: fd, credentials: 'include' })).text(), 'text/html').body.textContent.replace(/\s+/g, ' ');
@@ -237,20 +238,14 @@
   function dt(s) { var m = String(s || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D(\d{1,2}):(\d{2})/); return m ? m[1] + '/' + pad(m[2]) + '/' + pad(m[3]) + ' ' + pad(m[4]) + ':' + m[5] + ':00' : null; }
   function idHead() { var m = String(CFG.s || '').match(/\d{2}(\d{2})\D(\d{1,2})/); return m ? m[1] + pad(m[2]) : ''; }
   function form() {
-    var inp = function (k, t, w, ph) { return '<input type="' + t + '" class="cf" disabled data-k="' + k + '" value="' + esc(CFG[k] == null ? '' : CFG[k]) + '" style="width:' + w + 'px"' + (ph ? ' placeholder="' + ph + '"' : '') + '>'; };
-    var h = sheetBox() + '<table><tr><td style="width:110px">名前</td><td>' + inp('title', 'text', 200, '例：2027福袋') + ' <span class="mu">クーポン名・グループ名に付く</span></td></tr>' +
-      '<tr><td>対象の注文日</td><td>' + inp('od1', 'date', 140) + ' 〜 ' + inp('od2', 'date', 140) + '</td></tr>' +
-      '<tr><td>会員番号を指定</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:200px" placeholder="空＝購入者全員に配る"> <span class="mu">入れるとその会員だけに、1つ買った分を配る（試し・あとから会員と分かった人）</span></td></tr>' +
-      '<tr><td>使える期間</td><td>' + inp('s', 'datetime-local', 190) + ' 〜 ' + inp('f', 'datetime-local', 190) + '</td></tr>' +
-      '<tr><td>使える注文金額</td><td>' + inp('min', 'number', 90, '空＝条件なし') + ' 円以上の注文で使える <span class="mu">1,000円クーポンは 2000（11月のときと同じ）</span></td></tr></table>' +
-      '<h4>商品ごとのクーポン（1つ買うごと）</h4><table><tr><th>商品コード</th><th>1枚の金額</th><th>枚数</th><th></th></tr>';
-    CFG.items.forEach(function (x, i) {
-      h += '<tr><td><input type="text" class="it" disabled data-i="' + i + '" data-k="code" value="' + esc(x.code) + '" style="width:200px"></td>' +
-        '<td><input type="number" class="it" disabled data-i="' + i + '" data-k="amt" value="' + esc(x.amt) + '" style="width:90px" placeholder="3000"> 円</td>' +
-        '<td><input type="number" class="it" disabled data-i="' + i + '" data-k="n" value="' + esc(x.n) + '" style="width:60px" placeholder="5"> 枚</td>' +
-        '<td></td></tr>';
-    });
-    h += '</table>';
+    var ymd = function (v) { return esc(String(v || '').replace(/-/g, '/').replace('T', ' ')); };
+    var by = {}, codes = []; CFG.items.forEach(function (x) { if (!x.code) return; if (!by[x.code]) { by[x.code] = []; codes.push(x.code); } by[x.code].push((+x.amt).toLocaleString() + '円×' + x.n + '枚'); });
+    var h = sheetBox() + '<table>' +
+      '<tr><td style="width:90px">注文日</td><td>' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + '</td></tr>' +
+      '<tr><td>使える期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
+      '<tr><td>使える条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上の注文' : 'なし') + '</td></tr>' +
+      '<tr><td>クーポン</td><td><details><summary style="cursor:pointer">' + codes.length + '商品（1つ買うごと）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋'); }).join('<br>') + '</details></td></tr>' +
+      '<tr><td>会員を指定</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:260px" placeholder="空＝購入者全員。入れるとその会員だけ"></td></tr></table>';
     $('.fm').innerHTML = h;
     var reset = function () { S.res = null; $('.go').disabled = true; $('.pv').innerHTML = ''; };
     $('.on1').onchange = function () { ONLY = this.value.trim(); reset(); };
@@ -322,7 +317,6 @@
   function preview() {
     var r = S.res, h = r.only ? '<h4 class="wa">試し：会員番号 ' + esc(r.only.join('、')) + ' だけに配る（購入者には配らない）</h4>' : '<h4>購入者 ' + r.buyers + '人・' + r.bags + '個' + (r.multi ? '（2個以上 ' + r.multi + '人）' : '') + '</h4>' +
       (r.guest ? '<div class="wa">ゲスト購入 ' + r.guest + '個：会員でないため配れない</div>' : '') + (r.can ? '<div class="mu">キャンセル ' + r.can + '個は除く</div>' : '');
-    h += '<div class="mu">使える条件：' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上の注文' : 'なし（いくらの注文でも使える）') + '</div>';
     h += '<table><tr><th>配るクーポン</th><th>人数</th><th>状態</th></tr>';
     r.groups.forEach(function (g) { h += '<tr><td>' + esc(g.label) + '</td><td>' + g.members.length + '人</td>' + gstate(g) + '</tr>'; });
     h += '</table>';
@@ -366,8 +360,9 @@
       await refresh(); preview();
       var cng = r.coupons.filter(function (c) { return !S.cex[c.id] || +S.cex[c.id].count !== c.n; });
       if (cng.length) throw new Error('枚数が合わない：' + cng.map(function (c) { return c.id; }).join('、'));
+      for (var rc of r.coupons) { var rf = await couponForm(rc.id); if (!(rf || []).some(function (p) { return p[0] === 'is_coupon_return' && p[1] === '1'; })) throw new Error('クーポンは作成済みだが「キャンセル・返品でクーポンを戻す」が入っていない（' + rc.id + '）。クーポンイベント管理で確かめる'); }
       if (CFG.min && r.coupons.length) { var ck = await couponForm(r.coupons[0].id), mv = ((ck || []).filter(function (p) { return p[0] === 'subtotal_min'; })[0] || [])[1]; if (String(mv || '').replace(/\D/g, '') !== String(+CFG.min)) throw new Error('クーポンは作成済みだが「' + (+CFG.min).toLocaleString() + '円以上」の条件が入っていない（' + r.coupons[0].id + '）。クーポンイベント管理で確かめる'); }
-      $('.msg').innerHTML = '<div class="ok">クーポンを配りました。お知らせメールはまだ送っていません（下の「お知らせメール」から、好きなときに送れます）</div>'; M.sel = CFG.title + ALL; await mailLoad();
+      $('.msg').innerHTML = '<div class="ok">クーポンを配りました（お知らせメールは未送信）</div>'; M.sel = CFG.title + ALL; await mailLoad();
     } catch (e) { log(e.message); $('.msg').innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; await refresh().catch(function () {}); preview(); }
     $('.ld').disabled = false;
   };
@@ -383,7 +378,8 @@
   function termText(rm) { // グループの備考に残した使える期間 → 2027年1月1日(金)〜2027年6月30日(水)
     var m = String(rm || '').match(/使える期間：([^〜～｜]+)[〜～]([^｜]+)/); if (!m) return '';
     var a = hm(m[1]), b = hm(m[2]);
-    return jday(m[1]) + (a && !/^0?0:00$/.test(a) ? ' ' + a : '') + '〜' + jday(m[2]) + (b && b !== '23:59' ? ' ' + b : '');
+    var A = jday(m[1]), B = jday(m[2]); if (A.split('年')[0] === B.split('年')[0]) B = B.replace(/^\d+年/, '');
+    return A + (a && !/^0?0:00$/.test(a) ? ' ' + a : '') + '〜' + B + (b && b !== '23:59' ? ' ' + b : '');
   }
   function sentText(rm) { return (String(rm || '').match(/お知らせメール送信：([^｜]+)/) || [])[1] || ''; }
   async function gdetail(g) { var u = 'customergroup/' + g.href.replace(/^.*customergroup\//, ''), d = await doc(u), e = d.querySelector('[name=remarks]'); return { u: u, d: d, rm: e ? e.value : '' }; }
@@ -411,16 +407,16 @@
     if (!M.list.length) { $('.ml').innerHTML = '<h4>お知らせメール</h4><div class="mu">クーポンを配ると、ここから送れます</div>'; return; }
     var x = M.g, sent = sentText(x.rm), n = M.cps.reduce(function (a, c) { return a + c.count; }, 0), c = cur();
     var st = sent ? '<span class="ok">送信済み（' + esc(sent) + '）</span>' : '<span class="wa">未送信</span>';
-    $('.ml').innerHTML = '<h4>お知らせメール（付与しただけでは送られません）</h4><table>' +
-      '<tr><td>送る相手</td><td><select class="ms">' + M.list.map(function (g) { return '<option' + (g.name === M.sel ? ' selected' : '') + ' value="' + esc(g.name) + '">' + esc(g.name.slice(0, -ALL.length)) + '（' + g.count + '人）</option>'; }).join('') + '</select><div>' + st + '　<span class="mu">配ったクーポン ' + M.cps.length + '種・' + n + '枚</span></div></td></tr>' +
-      '<tr><td>件名</td><td><input class="mj" style="width:100%" value="' + esc(c.sj) + '"></td></tr>' +
-      '<tr><td>本文</td><td><textarea class="mb" rows="12">' + esc(c.bd) + '</textarea><div class="mu">先頭に「○○ ○○ 様」、最後に署名が自動で付きます。{使える期間} は「' + esc(termText(x.rm) || '（記録なし。日付を直接書いてください）') + '」に置き換わります</div></td></tr>' +
+    var tm = termText(x.rm), fill = function (v) { return tm ? String(v || '').replace(/\{使える期間\}/g, tm) : String(v || ''); }, ro = tm ? ' readonly' : ''; // 文面は依頼シートのもの。期間を入れた、実際に送る形で見せる
+    $('.ml').innerHTML = '<h4>お知らせメール</h4><table>' +
+      '<tr><td>送る相手</td><td><select class="ms">' + M.list.map(function (g) { return '<option' + (g.name === M.sel ? ' selected' : '') + ' value="' + esc(g.name) + '">' + esc(g.name.slice(0, -ALL.length)) + '（' + g.count + '人）</option>'; }).join('') + '</select><div>' + st + '　<span class="mu">クーポン ' + M.cps.length + '種・' + n + '枚</span></div></td></tr>' +
+      '<tr><td>件名</td><td><input class="mj" style="width:100%"' + ro + ' value="' + esc(fill(c.sj)) + '"></td></tr>' +
+      '<tr><td>本文</td><td><details><summary style="cursor:pointer">本文を見る</summary><textarea class="mb" rows="12"' + ro + '>' + esc(fill(c.bd)) + '</textarea></details></td></tr>' +
       '<tr><td>テスト送信先</td><td><input class="mt" style="width:100%" value="' + esc(MC.to || DEF.to) + '"></td></tr></table>' +
       '<div class="mm"></div><button class="mo go"' + (sent || !M.cps.length ? ' disabled' : '') + '>送信画面を開く</button>' +
-      (sent && x.rm.indexOf(TRIAL) < 0 ? '' : '<button class="un">' + (x.rm.indexOf(TRIAL) < 0 ? '配ったクーポンを取り消す' : '試しのクーポンを取り消す') + '</button>') +
-      '<div class="mu" style="margin-top:4px">送信画面では、テスト送信する → 届いたメールを確認 → 本番送信する の順に押してください</div>';
+      (sent && x.rm.indexOf(TRIAL) < 0 ? '' : '<button class="un">' + (x.rm.indexOf(TRIAL) < 0 ? '配ったクーポンを取り消す' : '試しのクーポンを取り消す') + '</button>');
     $('.ms').onchange = async function () { M.sel = this.value; await mailPick().catch(function (e) { $('.mm').innerHTML = '<div class="ng">' + esc(e.message) + '</div>'; }); };
-    $('.mj').oninput = function () { cur().sj = this.value; msave(); }; $('.mb').oninput = function () { cur().bd = this.value; msave(); }; $('.mt').oninput = function () { MC.to = this.value; msave(); };
+    $('.mt').oninput = function () { MC.to = this.value; msave(); };
     $('.mo').onclick = mailOpen; if ($('.un')) $('.un').onclick = undo;
   }
   // メルカートのメールは「〜」「−」などの一部の文字を受け付けない（2026-12-27 本番で確認）。使える同じ形の文字に直し、直せない文字は送信画面を開く前に知らせる
