@@ -240,7 +240,7 @@
   function form() {
     var ymd = function (v) { return esc(String(v || '').replace(/-/g, '/').replace('T', ' ')); };
     var by = {}, codes = []; CFG.items.forEach(function (x) { if (!x.code) return; if (!by[x.code]) { by[x.code] = []; codes.push(x.code); } by[x.code].push((+x.amt).toLocaleString() + '円×' + x.n + '枚'); });
-    var h = sheetBox() + '<table>' +
+    var h = !SH ? sheetBox() : sheetBox() + '<table>' +
       '<tr><td style="width:90px">注文日</td><td>' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + '</td></tr>' +
       '<tr><td>使える期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
       '<tr><td>使える条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上の注文' : 'なし') + '</td></tr>' +
@@ -248,7 +248,7 @@
       '<tr><td>会員を指定</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:260px" placeholder="空＝購入者全員。入れるとその会員だけ"></td></tr></table>';
     $('.fm').innerHTML = h;
     var reset = function () { S.res = null; $('.go').disabled = true; $('.pv').innerHTML = ''; };
-    $('.on1').onchange = function () { ONLY = this.value.trim(); reset(); };
+    if ($('.on1')) $('.on1').onchange = function () { ONLY = this.value.trim(); reset(); };
     var pick = function (p) { CFG = { title: p.title, od1: p.od1, od2: p.od2, s: p.s, f: p.f, min: p.min, items: p.items.length ? p.items.map(function (x) { return { code: x.code, amt: x.amt, n: x.n }; }) : [{ code: '', amt: '', n: '' }] }; save(); reset(); form(); };
     var st = $('.st'), sp = $('.sp'), sr = $('.sr');
     if (st) { var take = function (v) { if (!v.trim()) return; var r = sheetParse(v); if (r.errors.length) { $('.se').innerHTML = r.errors.slice(0, 10).map(esc).join('<br>'); return; }
