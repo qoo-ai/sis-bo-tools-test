@@ -10,10 +10,11 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・「使えない商品コード」（v1.10）：クーポンを使えない商品（福袋・ハッピーバッグなど）を、作るクーポン全部の対象外商品に入れる。作成後に読み戻して確かめる
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.9 (2026-12-29)';
+  var VER = '購入者クーポン v1.10 (2026-12-30)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -25,24 +26,29 @@
   function onlyList() { return ONLY.split(/[,、\s]+/).filter(function (v) { return v; }); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch (e) {} }
   // 依頼シート（貼り付け）
-  var SK = 'sis_buyercoupon_sheet_v1', SH; try { SH = JSON.parse(localStorage.getItem(SK)) || null; } catch (e) { SH = null; }
+  var SK = 'sis_buyercoupon_sheet_v2', SH; try { SH = JSON.parse(localStorage.getItem(SK)) || null; } catch (e) { SH = null; }
   function tsv(t) { var rows = [], row = [], cell = '', q = false; t = t.replace(/\r\n?/g, '\n'); for (var i = 0; i < t.length; i++) { var c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; } else if (c === '"' && cell === '') q = true; else if (c === '\t') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; } row.push(cell); rows.push(row); return rows; }
   function numTxt(v) { return String(v || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/[,，円枚\s]/g, ''); }
   function p2(n) { return ('0' + n).slice(-2); }
   function dparse(v, end) { var m = String(v || '').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/); if (!m) return null; var d = m[1] + '-' + p2(+m[2]) + '-' + p2(+m[3]); return { d: d, dt: d + 'T' + (m[4] != null ? p2(+m[4]) + ':' + m[5] : end ? '23:59' : '00:00') }; }
   function sheetParse(text) {
-    var rows = tsv(text), H = ['企画名', '注文日（開始', '注文日（終了', '使える期間（開始', '使える期間（終了', '使える注文金額', '商品コード', '1枚の金額', '枚数', 'メール件名', 'メール本文', 'チェック'], hi = -1, col = {}, errors = [], plans = [], cur = null;
+    var rows = tsv(text), H = ['企画名', '注文日（開始', '注文日（終了', '使える期間（開始', '使える期間（終了', '使える注文金額', '商品コード', '1枚の金額', '枚数', 'メール件名', 'メール本文', 'チェック', '使えない商品'], hi = -1, col = {}, errors = [], plans = [], cur = null;
     for (var i = 0; i < rows.length && hi < 0; i++) if (rows[i].some(function (c) { return c.trim() === '企画名'; }) && rows[i].some(function (c) { return c.trim() === '商品コード'; })) hi = i;
     if (hi < 0) return { plans: [], errors: ['依頼シートの見出し行（企画名、商品コード…）が見つかりません。シート全体をコピーしたか確かめてください'] };
     H.forEach(function (h) { rows[hi].forEach(function (c, j) { if (col[h] == null && c.replace(/\s/g, '').indexOf(h) === 0) col[h] = j; }); });
-    var miss = H.slice(0, 9).filter(function (h) { return col[h] == null; }); if (miss.length) return { plans: [], errors: ['列が足りません：' + miss.join('、')] };
+    var miss = H.slice(0, 9).concat(['使えない商品']).filter(function (h) { return col[h] == null; }); if (miss.length) return { plans: [], errors: ['列が足りません：' + miss.join('、')] };
     var g = function (r, h) { return col[h] == null || r[col[h]] == null ? '' : String(r[col[h]]).trim(); };
     for (var k = hi + 1; k < rows.length; k++) {
       var r = rows[k], no = (k + 1) + '行目', t = g(r, '企画名'), code = g(r, '商品コード'); if (!t && !code) continue;
       if (t) {
         if (plans.some(function (p) { return p.title === t; })) errors.push(no + '：企画名「' + t + '」が2回ある');
         var a = dparse(g(r, '注文日（開始')), b = dparse(g(r, '注文日（終了')), s = dparse(g(r, '使える期間（開始')), f = dparse(g(r, '使える期間（終了'), true), mn = numTxt(g(r, '使える注文金額'));
-        cur = { title: t, od1: a ? a.d : '', od2: b ? b.d : '', s: s ? s.dt : '', f: f ? f.dt : '', min: mn, items: [], sj: g(r, 'メール件名'), bd: g(r, 'メール本文'), err: [] }; plans.push(cur);
+        cur = { title: t, od1: a ? a.d : '', od2: b ? b.d : '', s: s ? s.dt : '', f: f ? f.dt : '', min: mn, items: [], x: [], sj: g(r, 'メール件名'), bd: g(r, 'メール本文'), err: [] }; plans.push(cur);
+        var xr = g(r, '使えない商品'), xs = xr.split(/[\s,、，]+/).filter(function (v) { return v && v !== 'なし'; });
+        cur.x = xs.filter(function (v, i) { return xs.indexOf(v) === i; });
+        if (!xr) cur.err.push(no + '：使えない商品コードが空（なければ「なし」）');
+        xs.forEach(function (v) { if (!/^[0-9A-Za-z][0-9A-Za-z-]{3,29}$/.test(v)) cur.err.push(no + '：使えない商品コードの形が違う（' + v + '）'); });
+        if (cur.x.length > 20) cur.err.push(no + '：使えない商品コードは20個まで');
         if (!a || !b) cur.err.push(no + '：注文日が空か、読めない'); else if (a.d > b.d) cur.err.push(no + '：注文日の終了が開始より前');
         if (!s || !f) cur.err.push(no + '：使える期間が空か、読めない'); else if (s.dt >= f.dt) cur.err.push(no + '：使える期間の終了が開始より前');
         if (!/^\d+$/.test(mn)) cur.err.push(no + '：使える注文金額が空か、数字でない（条件なしは 0）'); else if (mn === '0') cur.min = '';
@@ -227,6 +233,7 @@
     fd.set('condition_term', 'true'); fd.set('s_dt', c.s); fd.set('f_dt', c.f); fd.set('status', '0');
     fd.set('is_coupon_return', '1'); // クーポン再利用可否「注文がキャンセル・返品された場合にクーポンを戻す」。手で作ってきた福袋・HB・会員ランクのクーポンと同じ（v1.9）
     if (c.min) { fd.set('subtotal_min', String(c.min)); fd.set('subtotal_max', ''); fd.set('condition_subtotal', 'true'); } // 「○円以上の注文で使える」。会員ランク特典のツール（coupon.js）と同じ欄
+    if (c.x && c.x.length) { fd.set('condition_x_goods', 'true'); c.x.forEach(function (v, i) { fd.set('x_goods_' + (i + 1), v); }); } // 対象外商品（クーポンを使えない商品）。佐藤さんが手で足してきた欄と同じ（v1.10）
     fd.set('cmdInsert', f.querySelector('[name=cmdInsert]').value);
     var t = new DOMParser().parseFromString(await (await fetch(BO + '/' + path, { method: 'POST', body: fd, credentials: 'include' })).text(), 'text/html').body.textContent.replace(/\s+/g, ' ');
     var err = (t.match(/[^ ]{0,30}(入力して|できません|存在しません|エラー|不正|重複)[^ ]{0,30}/) || [''])[0];
@@ -244,12 +251,13 @@
       '<tr><td style="width:90px">注文日</td><td>' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + '</td></tr>' +
       '<tr><td>使える期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
       '<tr><td>使える条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上の注文' : 'なし') + '</td></tr>' +
+      '<tr><td>使えない商品</td><td>' + ((CFG.x || []).length ? '<details><summary style="cursor:pointer">' + CFG.x.length + '商品（このクーポンは使えない）</summary>' + CFG.x.map(esc).join('<br>') + '</details>' : 'なし') + '</td></tr>' +
       '<tr><td>クーポン</td><td><details><summary style="cursor:pointer">' + codes.length + '商品（1つ買うごと）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋'); }).join('<br>') + '</details></td></tr>' +
       '<tr><td>会員を指定</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:260px" placeholder="空＝購入者全員。入れるとその会員だけ"></td></tr></table>';
     $('.fm').innerHTML = h;
     var reset = function () { S.res = null; $('.go').disabled = true; $('.pv').innerHTML = ''; };
     if ($('.on1')) $('.on1').onchange = function () { ONLY = this.value.trim(); reset(); };
-    var pick = function (p) { CFG = { title: p.title, od1: p.od1, od2: p.od2, s: p.s, f: p.f, min: p.min, items: p.items.length ? p.items.map(function (x) { return { code: x.code, amt: x.amt, n: x.n }; }) : [{ code: '', amt: '', n: '' }] }; save(); reset(); form(); };
+    var pick = function (p) { CFG = { title: p.title, od1: p.od1, od2: p.od2, s: p.s, f: p.f, min: p.min, x: (p.x || []).slice(), items: p.items.length ? p.items.map(function (x) { return { code: x.code, amt: x.amt, n: x.n }; }) : [{ code: '', amt: '', n: '' }] }; save(); reset(); form(); };
     var st = $('.st'), sp = $('.sp'), sr = $('.sr');
     if (st) { var take = function (v) { if (!v.trim()) return; var r = sheetParse(v); if (r.errors.length) { $('.se').innerHTML = r.errors.slice(0, 10).map(esc).join('<br>'); return; }
         var d = new Date(); SH = { plans: r.plans, at: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + p2(d.getMinutes()) }; try { localStorage.setItem(SK, JSON.stringify(SH)); } catch (e) {}
@@ -356,11 +364,15 @@
       var ng = r.groups.filter(function (g) { return S.gex[g.name] !== g.members.length; });
       if (ng.length) throw new Error('グループの人数が合わない：' + ng.map(function (g) { return g.name; }).join('、'));
       var sdt = dt(CFG.s), fdt = dt(CFG.f).replace(/:00$/, ':59');
-      for (var c of r.coupons) { if (S.cex[c.id]) continue; log('クーポン作成 ' + c.id); await createCoupon({ id: c.id, name: c.name, amt: c.amt, group: c.group, s: sdt, f: fdt, min: CFG.min ? +CFG.min : 0 }); }
+      for (var c of r.coupons) { if (S.cex[c.id]) continue; log('クーポン作成 ' + c.id); await createCoupon({ id: c.id, name: c.name, amt: c.amt, group: c.group, s: sdt, f: fdt, min: CFG.min ? +CFG.min : 0, x: CFG.x || [] }); }
       await refresh(); preview();
       var cng = r.coupons.filter(function (c) { return !S.cex[c.id] || +S.cex[c.id].count !== c.n; });
       if (cng.length) throw new Error('枚数が合わない：' + cng.map(function (c) { return c.id; }).join('、'));
-      for (var rc of r.coupons) { var rf = await couponForm(rc.id); if (!(rf || []).some(function (p) { return p[0] === 'is_coupon_return' && p[1] === '1'; })) throw new Error('クーポンは作成済みだが「キャンセル・返品でクーポンを戻す」が入っていない（' + rc.id + '）。クーポンイベント管理で確かめる'); }
+      var wantX = (CFG.x || []).slice().sort().join(',');
+      for (var rc of r.coupons) { var rf = (await couponForm(rc.id)) || [];
+        if (!rf.some(function (p) { return p[0] === 'is_coupon_return' && p[1] === '1'; })) throw new Error('クーポンは作成済みだが「キャンセル・返品でクーポンを戻す」が入っていない（' + rc.id + '）。クーポンイベント管理で確かめる');
+        var gotX = rf.filter(function (p) { return /^x_goods_\d+$/.test(p[0]) && p[1].trim(); }).map(function (p) { return p[1].trim(); }).sort().join(',');
+        if (gotX !== wantX) throw new Error('クーポンは作成済みだが「使えない商品」がシートと違う（' + rc.id + '）。クーポンイベント管理で確かめる'); }
       if (CFG.min && r.coupons.length) { var ck = await couponForm(r.coupons[0].id), mv = ((ck || []).filter(function (p) { return p[0] === 'subtotal_min'; })[0] || [])[1]; if (String(mv || '').replace(/\D/g, '') !== String(+CFG.min)) throw new Error('クーポンは作成済みだが「' + (+CFG.min).toLocaleString() + '円以上」の条件が入っていない（' + r.coupons[0].id + '）。クーポンイベント管理で確かめる'); }
       $('.msg').innerHTML = '<div class="ok">クーポンを配りました（お知らせメールは未送信）</div>'; M.sel = CFG.title + ALL; await mailLoad();
     } catch (e) { log(e.message); $('.msg').innerHTML = '<div class="ng">止めました：' + esc(e.message) + '</div>'; await refresh().catch(function () {}); preview(); }
