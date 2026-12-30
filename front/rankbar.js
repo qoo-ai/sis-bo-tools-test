@@ -135,18 +135,20 @@
       function amt(n) { return '<span style="flex:0 0 100%;display:flex;align-items:baseline;white-space:nowrap;font-size:' + (T.big + 1) + 'px;line-height:1.25">あと<b style="font-size:' + T.amt + 'px;line-height:1.2;color:' + AC + ';font-variant-numeric:tabular-nums;margin:0 3px">' + num(n) + '</b>円</span>'; }
       function big(t) { return d('display:flex;flex-wrap:wrap;align-items:baseline;gap:0 5px;font-size:' + T.big + 'px;line-height:1.5;font-weight:700;color:' + INK, t); }
       function sub(t, b) { return d('font-size:' + T.sub + 'px;line-height:1.6;' + (b ? 'font-weight:700;' : '') + 'color:' + INK, t); }
-      function to(r, t) { return '<span><span style="white-space:nowrap">' + nm(r) + '</span><span style="white-space:nowrap">' + t + '</span></span>'; }
+      function wd(t) { var n = 0; for (var i = 0; i < t.length; i++) n += t.charCodeAt(i) < 128 ? .62 : 1; return n; } // 文字数（半角は0.62字）
+      function fit(t, px) { return 'white-space:nowrap;font-size:' + px + 'px;font-size:max(11px,min(' + px + 'px,calc(100cqw / ' + (wd(t) + .4).toFixed(1) + ')))'; } // 収まらない幅では11pxまで小さくする
+      function to(r, t) { return '<span style="' + fit('「' + r.n + '」' + t, T.big) + '">' + nm(r) + t + '</span>'; }
       var L;
       if (keep && !keep.done) L = big(to(me, 'のキープまで') + amt(keep.rest)) + sub(esc(keep.rest <= 10000 ? T.tNear : T.tKeep));
       else if (up1 && up1.done) L = g ? big(to(g.r, 'に昇格まで') + amt(g.rest)) + sub('<span style="white-space:nowrap">ランクアップ確定！</span><span style="white-space:nowrap">来月は' + nm(s.to) + '♪</span>', 1)
         : d('font-size:' + (T.big + 1) + 'px;line-height:1.5;font-weight:700;color:' + INK, 'ランクアップ確定！<span style="white-space:nowrap">来月は' + nm(s.to) + '♪</span>');
-      else if (up1) L = big(to(up1.r, 'に昇格まで') + amt(up1.rest)) + (keep ? sub(nm(me) + 'キープ達成！', 1) : sub(esc(T.tUp)));
+      else if (up1) L = big(to(up1.r, 'に昇格まで') + amt(up1.rest)) + (keep ? d('line-height:1.6;font-weight:700;color:' + INK + ';' + fit('「' + me.n + '」キープ達成！', T.sub), nm(me) + 'キープ達成！') : sub(esc(T.tUp)));
       else L = d('font-size:' + (T.big + 1) + 'px;line-height:1.5;font-weight:700;white-space:nowrap;color:' + INK, nm(me) + 'キープ達成！') + sub('来月も' + nm(me) + '♪');
-      var e = s.end.split('/'), dt = '<span style="white-space:nowrap">' + e[0] + '月' + e[1] + '日まで</span>', rest = '<span style="white-space:nowrap">残り<b class="sis-rkb-cd" data-fmt="jp" data-end="' + s.endAt + '" style="margin-left:2px;color:' + INK + ';font-variant-numeric:tabular-nums">' + left2(s.endAt) + '</b></span>';
+      var e = s.end.split('/'), dt = '<span style="white-space:nowrap">' + e[0] + '月' + e[1] + '日まで</span>', rest = '<span style="white-space:nowrap">残り<b class="sis-rkb-cd" data-fmt="jp" data-end="' + s.endAt + '" style="margin-left:2px;color:' + AC + ';font-variant-numeric:tabular-nums">' + left2(s.endAt) + '</b></span>';
       var lim = g ? d('margin-top:6px;padding-top:5px;border-top:1px solid #E5E5E5;display:flex;flex-wrap:wrap;gap:0 6px;font-size:' + T.lim + 'px;line-height:1.5;color:' + MU, T.limMode === 'date' ? dt : T.limMode === 'both' ? dt + rest : '<span style="white-space:nowrap">' + esc(T.tCd) + '</span>' + rest) : '';
       var side = w && !ban, bd = T.bw + 'px solid ' + LN; // side＝ぶたが左、吹き出しが右（商品ページのPC）
       var tail = '<span aria-hidden="true" style="position:absolute;' + (side ? 'left:-6px;top:22px;border-bottom:' + bd : (ban ? 'right:52px' : 'left:17px') + ';top:-6px;border-top:' + bd) + ';width:10px;height:10px;background:#fff;border-left:' + bd + ';transform:rotate(45deg)"></span>';
-      var bub = d('position:relative;border-radius:' + T.rad + 'px;background:#fff;border:' + bd + ';padding:' + T.padY + 'px ' + T.padX + 'px', tail + L + lim);
+      var bub = d('container-type:inline-size;position:relative;border-radius:' + T.rad + 'px;background:#fff;border:' + bd + ';padding:' + T.padY + 'px ' + T.padX + 'px', tail + L + lim);
       var top = T.whatPos === 'top' && !ban, lk = T.whatMode === 'link';
       var wb = CTX.left && lk ? '' : lk ? '<a class="sis-rkb-l" href="/shop/pages/rank.aspx"' + (top ? ' style="font-size:11px"' : '') + '>' + esc(T.tLink) + '</a>'
         : '<button type="button" class="sis-rkb-w" aria-expanded="false"' + (top ? ' style="font-size:11px;padding:2px 0"' : '') + '>' + esc(T.tWhat) + '<span aria-hidden="true">?</span></button>';
@@ -283,5 +285,5 @@
       D.body.appendChild(box); draw(); return true;
     });
   }
-  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.12 (2026-12-29)' };
+  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.13 (2026-12-30)' };
 })();
