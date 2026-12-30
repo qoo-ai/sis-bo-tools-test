@@ -16,7 +16,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.11 (2026-12-30)';
+  var VER = '購入者クーポン v1.12 (2026-12-30)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -159,7 +159,8 @@
     var r = await fetch(BO + '/' + path, { method: 'POST', body: fd, credentials: 'include', cache: 'no-store' });
     var ct = r.headers.get('content-type') || '', b = await r.arrayBuffer();
     var t = new TextDecoder(/html/.test(ct) ? 'utf-8' : 'shift_jis').decode(b);
-    if (/html/.test(ct)) throw new Error('注文検索のCSVが取れない（ログイン切れの可能性）');
+    if (/html/.test(ct)) { if (/\/sales\/search\.aspx/.test(r.url) && /注文検索/.test(t) && !/type=["']?password/i.test(t)) return ''; // 期間に注文が1件もないと、CSVではなく注文検索の画面が返る（v1.12）
+      throw new Error('注文検索のCSVが取れない（ログイン切れの可能性）'); }
     return t;
   }
 
@@ -174,10 +175,12 @@
     var a = CFG.od1.replace(/-/g, '/'), b = CFG.od2.replace(/-/g, '/');
     log('注文を読む ' + a + '〜' + b);
     var O = parseCSV(await post('sales/search.aspx', [['mode', 'VIEW_CSV'], ['order_dt1', a], ['order_dt2', b], ['max', '100000'], ['view.cancel_dt', '1'], ['view.customer', '1'], ['view.order_dt', '1']]));
+    if (!O.length) return { mem: {}, can: {}, lines: [] }; // 期間に注文がない
     var oh = O[0] || [], iNo = oh.indexOf('注文番号'), iC = oh.indexOf('キャンセル日'), iM = oh.indexOf('会員番号');
     if (iNo < 0 || iM < 0) throw new Error('注文検索のCSVに注文番号・会員番号がない');
     var mem = {}, can = {}; O.slice(1).forEach(function (c) { var no = c[iNo]; if (!no) return; if (c[iC]) can[no] = 1; else mem[no] = (c[iM] || '').trim(); });
     var Dt = parseCSV(await post('sales/search.aspx', [['mode', 'DETAIL_CSV'], ['order_dt1', a], ['order_dt2', b], ['max', '200000'], ['csvview.goods', '1'], ['csvview.qty', '1']]));
+    if (!Dt.length) return { mem: mem, can: can, lines: [] };
     var dh = Dt[0] || [], jNo = dh.indexOf('注文番号'), jG = dh.indexOf('商品コード'), jQ = dh.indexOf('数量');
     if (jNo < 0 || jG < 0 || jQ < 0) throw new Error('注文明細のCSVに注文番号・商品コード・数量がない');
     return { mem: mem, can: can, lines: Dt.slice(1).map(function (c) { return { no: c[jNo], code: (c[jG] || '').trim(), q: +c[jQ] || 0 }; }) };
@@ -344,9 +347,9 @@
     try {
       var items = validate(), od = await orders(), clash = [];
       await refresh();
-      var own = Object.keys(S.cex).filter(function (id) { return mine(S.cex[id].name, CFG.title); }).map(function (id) { return (id.match(/^\d{4}-\d+([a-e]?)-\d+$/) || [])[1]; }).filter(function (v) { return v != null; });
+      var own = Object.keys(S.cex).filter(function (id) { return mine(S.cex[id].name, CFG.title); }).map(function (id) { return (id.match(/^\d{4}-\d+([a-z]?)-\d+$/) || [])[1]; }).filter(function (v) { return v != null; });
       if (own.some(function (v) { return v !== own[0]; })) throw new Error('この名前のクーポンの番号がそろっていない。クーポンイベント管理で確認');
-      for (var sf of (own.length ? [own[0]] : ['', 'b', 'c', 'd', 'e'])) { // 同じ金額・同じ開始月の別の企画とIDが重なるときは、b・c…を付けて分ける
+      for (var sf of (own.length ? [own[0]] : [''].concat('bcdefghijklmnopqrstuvwxyz'.split('')))) { // 同じ金額・同じ開始月の別の企画とIDが重なるときは、b・c…を付けて分ける
         S.res = build(od, items, sf);
         clash = S.res.coupons.filter(function (c) { return S.cex[c.id] && !mine(S.cex[c.id].name, CFG.title); });
         if (!clash.length) break;
