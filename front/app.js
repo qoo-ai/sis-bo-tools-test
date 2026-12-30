@@ -1231,6 +1231,7 @@
       B.read().then(function (st) {
         if (!st) { SIS.active.rankBar = '対象外（ランク・金額を読めない）'; return; }
         var d = B.decide(st.me, st.amt), state = B.stateOf(d);
+        if (st.h && !cfg.history && d.next) { SIS.active.rankBar = '対象外（購入履歴からの金額は確認中）'; return; } // 購入履歴の合計は少なく出るおそれがあるので、「あと◯円」を出す場面では使わない。いちばん上まで届いた表示（少なく出ても届いている）だけ出す。rankBar.history を true にすると全部出す
         if (gate('rankBar')) { SIS.active.rankBar = '出さない側'; return; }
         var where = B.place(cfg.design || 'f', d); if (!where.length) { SIS.active.rankBar = 'このページには置き場所なし'; return; }
         SIS.active.rankBar = where.join('・') + '（' + state + '）';

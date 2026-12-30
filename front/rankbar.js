@@ -59,7 +59,7 @@
     return page('/shop/customer/menu.aspx').then(function (d) {
       var v = fromMenu(d); if (!v) return null;
       if (v.amt != null && !v.zero) return v;
-      return page('/shop/customer/history.aspx').then(function (h) { var x = fromHistory(h); v.amt = v.amt == null ? x : Math.max(v.amt, x || 0); delete v.zero; return v.amt == null ? null : v; });
+      return page('/shop/customer/history.aspx').then(function (h) { var x = fromHistory(h); v.amt = v.amt == null ? x : Math.max(v.amt, x || 0); delete v.zero; v.h = 1; /* h＝金額が購入履歴の合計に頼っている（履歴が複数ページだと少なく出るおそれ。出すかどうかは app.js 側で決める） */ return v.amt == null ? null : v; });
     }).then(function (v) { try { if (v) sessionStorage.setItem(K, JSON.stringify({ t: Date.now(), v: v })); } catch (e) {} return v; }).catch(function () { return null; });
   }
 
