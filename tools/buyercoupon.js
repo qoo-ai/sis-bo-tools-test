@@ -1,6 +1,6 @@
 /* SIS 購入者クーポン — #SP-1
  * 決めた商品を決めた期間に買った会員に、1つ買うごとに決めた枚数のクーポンを配る（例：福袋のお年玉クーポン）
- * ［確認］で人数と配る枚数を見て、［作成］で会員グループの取込 → ユニーククーポンの作成 → 枚数の照合まで進める
+ * ［確認］で人数と配る枚数を見て、［クーポン作成＆付与］で会員グループの取込 → ユニーククーポンの作成 → 枚数の照合まで進める
  * しくみ（使う人は知らなくてよい）：
  *  ・注文（キャンセル除く）から会員ごとに買った個数を数え、券の金額ごとに「n枚目」のユニーククーポンを作る（発行先＝会員グループ）
  *  ・同じ人たちが持つn枚目はグループを1つにまとめる（例：2027福袋_3000円1-5）。2個買った人は6枚目以降で自動的に増える
@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.17：表示のみ変更。設定の表に「付与方法」の行を追加（会員指定／購入者付与を付与対象から分離）。ボタン名を「作成」→「クーポン作成＆付与」に変更。処理は変更なし
  *  ・v1.16：企画名が空欄の行はエラーにする（上の企画の続きとして読まない）。依頼シートの「入力チェック」列が壊れていても、ツール側だけで止められるようにするため。ほかは変更なし
  *  ・v1.15：依頼シートの読み取りのみ変更。同じ企画名の行は、その企画の2行目以降として読む（企画名は全行に記入。空欄の行を上の企画の続きとして読む従来の形式も可）。2行目以降の企画単位の項目は「同上」・空欄・1行目と同じ値を可とする。「付与方法」列（購入者付与／会員指定）がある場合は、会員番号の有無と一致するかを確認する。作成・メール送信の処理は変更なし
  *  ・v1.14：画面とシートの用語を業務用語に統一（付与・有効期間・利用条件・対象外商品・付与除外）。必須は「企画名・有効期間・クーポン金額・付与枚数」。購入者に付与する企画は「注文日・対象商品コード」、会員指定の企画は「会員番号」が加わる。利用条件・対象外商品・メールは空欄可
@@ -20,7 +21,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.16 (2026-12-31)';
+  var VER = '購入者クーポン v1.17 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -110,7 +111,7 @@
     '#sisbc button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sisbc button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sisbc button:disabled{opacity:.45;cursor:not-allowed}' +
     '#sisbc textarea,#sisbc select{font-size:12px;padding:4px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box;width:100%}#sisbc .ml{margin-top:16px;border-top:2px solid ' + C1 + ';padding-top:4px}#sisbc .ml td:first-child{width:90px;vertical-align:top}#sisbc .del{border:none;background:none;color:#868e96;font-size:16px;cursor:pointer;padding:0 4px;margin:0}#sisbc h4{margin:12px 0 2px;font-size:13px}</style>' +
     '<div class="hd"><span>SIS 購入者クーポン（' + (STG ? 'stg 検証環境' : '本番') + '）</span><span title="' + VER + '"><a href="#" class="x" style="color:#222;text-decoration:none">×</a></span></div>' +
-    '<div class="bd"><div class="fm"></div><button class="ld">確認</button><button class="go" disabled>作成</button><div class="msg"></div><div class="pv"></div><div class="ml"></div></div>';
+    '<div class="bd"><div class="fm"></div><button class="ld">確認</button><button class="go" disabled>クーポン作成＆付与</button><div class="msg"></div><div class="pv"></div><div class="ml"></div></div>';
   document.body.appendChild(box);
   var $ = function (s) { return box.querySelector(s); };
   $('.x').onclick = function (e) { e.preventDefault(); box.remove(); };
@@ -237,7 +238,7 @@
       if (me && /error|fail|エラー/i.test(me.status)) throw new Error('取込エラー：' + me.status);
       if (await arrived().catch(function () { return false; })) { log('取込完了（中身で確認）'); return; }
     }
-    throw new Error('会員グループの取込が8分以内に完了しませんでした。「会員グループインポート」の処理状況を確認のうえ、もう一度［作成］を押してください');
+    throw new Error('会員グループの取込が8分以内に完了しませんでした。「会員グループインポート」の処理状況を確認のうえ、もう一度［クーポン作成＆付与］を押してください');
   }
   async function couponList(prefix) {
     var d = await doc('coupon/event_list.aspx?coupon_event=' + encodeURIComponent(prefix) + '&cmdSearch=1&pagesize=1000'); // 既定は1ページ30件。31件目以降が読めず止まるので、まとめて読む
@@ -280,7 +281,8 @@
     var grant = mem ? codes.map(function (c) { return (c === MEMBER_ROW ? '' : esc(c) + '　') + by[c].join('＋'); }).join('<br>')
       : '<details><summary style="cursor:pointer">対象商品 ' + codes.length + '件（購入1点ごとに付与）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋'); }).join('<br>') + '</details>';
     var h = !SH ? sheetBox() : sheetBox() + '<table>' +
-      '<tr><td style="width:90px">付与対象</td><td>' + (mem ? '会員番号 <b>' + esc(CFG.only.join('、')) + '</b>（会員指定。注文は参照しません）' : '対象商品を購入した会員（注文日 ' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + '）') + '</td></tr>' +
+      '<tr><td style="width:90px">付与方法</td><td>' + (mem ? '会員指定（注文は参照しません）' : '購入者付与（対象商品の購入会員に付与）') + '</td></tr>' +
+      '<tr><td>付与対象</td><td>' + (mem ? '会員番号 <b>' + esc(CFG.only.join('、')) + '</b>' : '注文日 ' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + ' に対象商品を購入した会員') + '</td></tr>' +
       '<tr><td>付与内容</td><td>' + grant + '</td></tr>' +
       '<tr><td>有効期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
       '<tr><td>利用条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上のご注文' : 'なし') + '</td></tr>' +
