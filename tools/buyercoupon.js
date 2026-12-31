@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.25：表示のみ変更。① 確認の結果の「ゲスト購入 n点」を開くと、注文番号・商品コード・数量の一覧を表示（氏名は表示しない。会員と判明した方を会員指定で追加するための控え）。人数・付与の計算は変更なし
  *  ・v1.24：表示のみ変更。対象商品の一覧を表にした（商品コード／付与クーポン／商品名）
  *  ・v1.23：表示のみ変更。購入者付与の企画では、設定の表の行名を「付与内容」から「対象商品」に（商品ごとの金額×枚数を並べる行のため）。会員指定の企画は「付与内容」のまま
  *  ・v1.22：表示のみ変更。完了した企画の一覧（「完了：企画名（送信日時）」）を表示しない。すべて完了したときの「すべての企画が完了しています」だけ残す
@@ -28,7 +29,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.24 (2026-12-31)';
+  var VER = '購入者クーポン v1.25 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -358,13 +359,13 @@
   }
   function build(od, items, sfx) {
     var byCode = {}; items.forEach(function (x) { (byCode[x.code] = byCode[x.code] || []).push({ amt: +x.amt, n: +x.n }); });
-    var need = {}, amts = {}, guest = 0, canN = 0, buyers = {}, bags = 0, skip = {}, hit = {}, skipN = 0;
+    var need = {}, amts = {}, guest = 0, guests = [], canN = 0, buyers = {}, bags = 0, skip = {}, hit = {}, skipN = 0;
     (CFG.skip || []).forEach(function (v) { skip[v] = 1; }); // 「配らない分」：会員番号:商品コード
     od.lines.forEach(function (l) {
       var sp = byCode[l.code]; if (!sp || !l.q) return;
       if (od.can[l.no]) { canN += l.q; return; }
       var m = od.mem[l.no]; if (m == null) return;
-      if (!m || /^-?\d+$/.test(m) && +m <= 0) { guest += l.q; return; } // ゲスト購入は、注文検索のCSVで会員番号が「-1」になる（空ではない）。会員として数えると、宛先に -1 が入り取込が止まる
+      if (!m || /^-?\d+$/.test(m) && +m <= 0) { guest += l.q; guests.push({ no: l.no, code: l.code, q: l.q }); return; } // ゲスト購入は、注文検索のCSVで会員番号が「-1」になる（空ではない）。会員として数えると、宛先に -1 が入り取込が止まる
       if (skip[m + ':' + l.code]) { hit[m + ':' + l.code] = 1; skipN += l.q; return; }
       bags += l.q; buyers[m] = (buyers[m] || 0) + l.q;
       sp.forEach(function (s) { amts[s.amt] = 1; var k = m + '|' + s.amt; need[k] = (need[k] || 0) + s.n * l.q; });
@@ -384,7 +385,7 @@
       }
     });
     if (groups.length) groups.push({ name: CFG.title + ALL, label: 'お知らせメールの送信対象（全員）', members: Object.keys(buyers), ids: [] }); // 券ごとのグループに送ると、2種類もらう人に2通届くため
-    return { groups: groups, coupons: coupons, buyers: Object.keys(buyers).length, bags: bags, guest: guest, can: canN, multi: Object.keys(buyers).filter(function (m) { return buyers[m] > 1; }).length, only: od.only || null, sheetOnly: !!(od.only && CFG.only && CFG.only.length), skip: skipN };
+    return { groups: groups, coupons: coupons, buyers: Object.keys(buyers).length, bags: bags, guest: guest, guests: guests, can: canN, multi: Object.keys(buyers).filter(function (m) { return buyers[m] > 1; }).length, only: od.only || null, sheetOnly: !!(od.only && CFG.only && CFG.only.length), skip: skipN };
   }
   function mine(name, title) { name = String(name || ''); return name.slice(0, title.length + 1) === title + ' ' && /^[\d,]+円クーポン（\d+枚目）$/.test(name.slice(title.length + 1)); }
   var TRIAL = 'テスト付与（会員指定）';
@@ -401,7 +402,7 @@
   }
   function preview() {
     var r = S.res, h = r.only ? '<h4 class="wa">' + (r.sheetOnly ? '' : 'テスト付与：') + '付与対象：会員番号 ' + esc(r.only.join('、')) + '（会員指定）</h4>' : '<h4>付与対象：' + r.buyers + '名（購入 ' + r.bags + '点' + (r.multi ? '、複数購入 ' + r.multi + '名' : '') + '）</h4>' +
-      (r.guest ? '<div class="wa">ゲスト購入 ' + r.guest + '点：付与対象外（会員登録なし）</div>' : '') + (r.can ? '<div class="mu">キャンセル ' + r.can + '点：付与対象外</div>' : '') + (r.skip ? '<div class="wa">付与除外 ' + r.skip + '点：今回は付与しません</div>' : '');
+      (r.guest ? '<details class="wa"><summary style="cursor:pointer">ゲスト購入 ' + r.guest + '点：付与対象外（会員登録なし）</summary><table class="gt" style="font-weight:normal;color:#333"><tr><th>注文番号</th><th>商品コード</th><th>数量</th></tr>' + (r.guests || []).map(function (g) { return '<tr><td>' + esc(g.no) + '</td><td>' + esc(g.code) + '</td><td>' + esc(g.q) + '</td></tr>'; }).join('') + '</table></details>' : '') + (r.can ? '<div class="mu">キャンセル ' + r.can + '点：付与対象外</div>' : '') + (r.skip ? '<div class="wa">付与除外 ' + r.skip + '点：今回は付与しません</div>' : '');
     h += '<table><tr><th>付与するクーポン</th><th>対象人数</th><th>状態</th></tr>';
     r.groups.forEach(function (g) { h += '<tr><td>' + esc(g.label) + '</td><td>' + g.members.length + '名</td>' + gstate(g) + '</tr>'; });
     h += '</table>';
