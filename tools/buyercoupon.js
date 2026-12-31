@@ -275,7 +275,7 @@
       '<tr><td>利用条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上のご注文' : 'なし') + '</td></tr>' +
       '<tr><td>対象外商品</td><td>' + ((CFG.x || []).length ? '<details><summary style="cursor:pointer">' + CFG.x.length + '件（このクーポンは利用不可）</summary>' + CFG.x.map(esc).join('<br>') + '</details>' : 'なし') + '</td></tr>' +
       ((CFG.skip || []).length ? '<tr><td>付与除外</td><td><details><summary style="cursor:pointer">' + CFG.skip.length + '件（該当会員の該当商品は付与数に含めません）</summary>' + CFG.skip.map(esc).join('<br>') + '</details></td></tr>' : '') +
-      (mem ? '' : '<tr><td>テスト付与</td><td><input type="text" class="on1" value="' + esc(ONLY) + '" style="width:320px" placeholder="空欄＝通常の付与。会員番号を入力すると、その会員のみに付与"></td></tr>') + '</table>';
+      '</table>'; // 画面からの会員指定（テスト用の入力欄）は v1.14 で廃止。テストは依頼シートに会員番号を記入した企画で行う
     $('.fm').innerHTML = h;
     var reset = function () { S.res = null; $('.go').disabled = true; $('.pv').innerHTML = ''; };
     if ($('.on1')) $('.on1').onchange = function () { ONLY = this.value.trim(); reset(); };
