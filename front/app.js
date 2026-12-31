@@ -142,7 +142,8 @@
   if (MID) ls('mid', MID); else MID = ls('mid');
   /* 関係者の会員（テスト用のダミー会員など）：ログインすると、その端末は「関係者（GA4に送らない）＋全施策でA群」に固定（2026-12-08）。
      config には会員IDそのものではなく、会員IDから作った番号だけを書く */
-  if (MID && (C.staffMembers || []).indexOf(hash('sis-staff:' + MID).toString(36)) >= 0) { STAFF = true; try { localStorage.setItem('sis_p', '1'); if (!/^all:/.test(localStorage.getItem('sis_abfix') || '')) localStorage.setItem('sis_abfix', 'all:A'); } catch (e) {} } // ?sis_me=B を開いた端末は、B群の確認用にB群のまま
+  var STAFFM = false; // テスト用の会員でログインした端末か（URLでは立てられない）
+  if (MID && (C.staffMembers || []).indexOf(hash('sis-staff:' + MID).toString(36)) >= 0) { STAFF = true; STAFFM = true; try { localStorage.setItem('sis_p', '1'); if (!/^all:/.test(localStorage.getItem('sis_abfix') || '')) localStorage.setItem('sis_abfix', 'all:A'); } catch (e) {} } // ?sis_me=B を開いた端末は、B群の確認用にB群のまま
   function upName(g, k) { return ('sis_' + k + '_' + g).toLowerCase().slice(0, 24); } // GA4のユーザープロパティ名（例 sis_ab_lowstock・sis_seen_lowstock）
   function unitOf(t) { return t && t.unit === 'member' && MID ? 'm' : 'd'; }
   function abKey(g, t) { return (unitOf(t) === 'm' ? MID : vid) + ':f:' + g + (t && t.seed != null ? ':' + t.seed : ''); } // 例 会員ID:f:lowStock:612（612＝事前に客層をそろえた番号）
@@ -1216,11 +1217,11 @@
   /* 04 会員ランクバー（部品は rankbar.js）。
      rankBar.audience が "ab" のとき：ログイン中の会員に出す。prod.abFeatures.rankBar（gate:true・unit:"member"）があればA/B（出す／出さない）に分ける。
        比べる対象＝ログイン中で、ランクと金額を読めた会員。両方の側で1訪問1回だけ記録し（eligible／holdout）、出さない側はそこで止める
-     それ以外（"staff"）：関係者の端末（?sis_me=A を開いた端末・テスト用の会員）にだけ読み込む。お客様の端末では何も読み込まず、何も出さない */
+     それ以外（"staff"）：テスト用の会員（config.staffMembers）でログインした端末にだけ読み込む。?sis_me=A を開いただけの端末と、お客様の端末では何も読み込まず、何も出さない */
   FX.rankBar = function () {
     var cfg = C.rankBar || {}; if (!cfg.on) return;
     var staffOnly = cfg.audience !== 'ab';
-    if (staffOnly && !STAFF) return;
+    if (staffOnly && !STAFFM) return; // 確認用の見本は、テスト用の会員でログインした端末にだけ出す。?sis_me=A を開いただけの端末には出さない（リンク1つで、ほかの人の画面に見本のランクを出せないように。2026-12-01 のメルカート指摘と同じ種類の穴を作らない）
     if (PAGE === 'order' || PAGE === 'cart') return;
     var login = [].slice.call(D.scripts).some(function (x) { return !x.src && /user_id\s*:\s*['"][^'"]+['"]/.test(x.textContent); }); // いまログイン中か（rankbar.js と同じ見分け方）
     if (!staffOnly && !login) return; // 未ログインの人には読み込まない
