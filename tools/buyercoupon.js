@@ -10,13 +10,14 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・「配らない分」列（v1.13）：「会員番号:商品コード」と書いた分は、その会員のその商品を数えない（確認中の分をいったん外し、あとで別の企画で配る）。当てはまる注文がなければ止める
  *  ・「会員番号」列（v1.11）：書いた企画は、注文を見ずにその会員だけに配る（あとから会員と分かった人）。画面の「会員を指定」は試し用で、企画を切り替えると空に戻る
  *  ・お知らせメールの件名と本文は、いま貼り付けてある依頼シートからだけ入る（v1.11。前に貼った文面は使わない）
  *  ・「使えない商品コード」（v1.10）：クーポンを使えない商品（福袋・ハッピーバッグなど）を、作るクーポン全部の対象外商品に入れる。作成後に読み戻して確かめる
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.12 (2026-12-30)';
+  var VER = '購入者クーポン v1.13 (2026-12-31)';
   var ALL = '_全員', TERM = '｜使える期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -28,13 +29,13 @@
   function onlyList() { return (CFG.only && CFG.only.length ? CFG.only : ONLY.split(/[,、\s]+/)).filter(function (v) { return v; }); }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(CFG)); } catch (e) {} }
   // 依頼シート（貼り付け）
-  var SK = 'sis_buyercoupon_sheet_v3', SH; try { SH = JSON.parse(localStorage.getItem(SK)) || null; } catch (e) { SH = null; }
+  var SK = 'sis_buyercoupon_sheet_v4', SH; try { SH = JSON.parse(localStorage.getItem(SK)) || null; } catch (e) { SH = null; }
   function tsv(t) { var rows = [], row = [], cell = '', q = false; t = t.replace(/\r\n?/g, '\n'); for (var i = 0; i < t.length; i++) { var c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; } else if (c === '"' && cell === '') q = true; else if (c === '\t') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else cell += c; } row.push(cell); rows.push(row); return rows; }
   function numTxt(v) { return String(v || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/[,，円枚\s]/g, ''); }
   function p2(n) { return ('0' + n).slice(-2); }
   function dparse(v, end) { var m = String(v || '').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/); if (!m) return null; var d = m[1] + '-' + p2(+m[2]) + '-' + p2(+m[3]); return { d: d, dt: d + 'T' + (m[4] != null ? p2(+m[4]) + ':' + m[5] : end ? '23:59' : '00:00') }; }
   function sheetParse(text) {
-    var rows = tsv(text), H = ['企画名', '注文日（開始', '注文日（終了', '使える期間（開始', '使える期間（終了', '使える注文金額', '商品コード', '1枚の金額', '枚数', 'メール件名', 'メール本文', 'チェック', '使えない商品', '会員番号'], hi = -1, col = {}, errors = [], plans = [], cur = null;
+    var rows = tsv(text), H = ['企画名', '注文日（開始', '注文日（終了', '使える期間（開始', '使える期間（終了', '使える注文金額', '商品コード', '1枚の金額', '枚数', 'メール件名', 'メール本文', 'チェック', '使えない商品', '会員番号', '配らない'], hi = -1, col = {}, errors = [], plans = [], cur = null;
     for (var i = 0; i < rows.length && hi < 0; i++) if (rows[i].some(function (c) { return c.trim() === '企画名'; }) && rows[i].some(function (c) { return c.trim() === '商品コード'; })) hi = i;
     if (hi < 0) return { plans: [], errors: ['依頼シートの見出し行（企画名、商品コード…）が見つかりません。シート全体をコピーしたか確かめてください'] };
     H.forEach(function (h) { rows[hi].forEach(function (c, j) { if (col[h] == null && c.replace(/\s/g, '').indexOf(h) === 0) col[h] = j; }); });
@@ -45,7 +46,7 @@
       if (t) {
         if (plans.some(function (p) { return p.title === t; })) errors.push(no + '：企画名「' + t + '」が2回ある');
         var a = dparse(g(r, '注文日（開始')), b = dparse(g(r, '注文日（終了')), s = dparse(g(r, '使える期間（開始')), f = dparse(g(r, '使える期間（終了'), true), mn = numTxt(g(r, '使える注文金額'));
-        cur = { title: t, od1: a ? a.d : '', od2: b ? b.d : '', s: s ? s.dt : '', f: f ? f.dt : '', min: mn, items: [], x: [], only: [], sj: g(r, 'メール件名'), bd: g(r, 'メール本文'), err: [] }; plans.push(cur);
+        cur = { title: t, od1: a ? a.d : '', od2: b ? b.d : '', s: s ? s.dt : '', f: f ? f.dt : '', min: mn, items: [], x: [], only: [], skip: [], sj: g(r, 'メール件名'), bd: g(r, 'メール本文'), err: [] }; plans.push(cur);
         var xr = g(r, '使えない商品'), xs = xr.split(/[\s,、，]+/).filter(function (v) { return v && v !== 'なし'; });
         cur.x = xs.filter(function (v, i) { return xs.indexOf(v) === i; });
         if (!xr) cur.err.push(no + '：使えない商品コードが空（なければ「なし」）');
@@ -54,6 +55,9 @@
         var on = g(r, '会員番号').split(/[\s,、，]+/).filter(function (v) { return v; });
         cur.only = on.filter(function (v, i) { return on.indexOf(v) === i; });
         on.forEach(function (v) { if (!/^\d+$/.test(v)) cur.err.push(no + '：会員番号は数字で書く（' + v + '）'); });
+        var sk = g(r, '配らない').split(/[\s,、，]+/).filter(function (v) { return v; }).map(function (v) { return v.replace('：', ':'); });
+        cur.skip = sk.filter(function (v, i) { return sk.indexOf(v) === i; });
+        sk.forEach(function (v) { if (!/^\d+:[0-9A-Za-z-]+$/.test(v)) cur.err.push(no + '：「配らない分」は 会員番号:商品コード の形で書く（' + v + '）'); });
         if (!a || !b) cur.err.push(no + '：注文日が空か、読めない'); else if (a.d > b.d) cur.err.push(no + '：注文日の終了が開始より前');
         if (!s || !f) cur.err.push(no + '：使える期間が空か、読めない'); else if (s.dt >= f.dt) cur.err.push(no + '：使える期間の終了が開始より前');
         if (!/^\d+$/.test(mn)) cur.err.push(no + '：使える注文金額が空か、数字でない（条件なしは 0）'); else if (mn === '0') cur.min = '';
@@ -68,6 +72,7 @@
       cur.items.push({ code: code, amt: amt, n: n });
     }
     if (!plans.length && !errors.length) errors.push('企画が1つもありません');
+    plans.forEach(function (p) { (p.skip || []).forEach(function (v) { var c = v.split(':')[1]; if (c && !p.items.some(function (x) { return x.code === c; })) p.err.push('「配らない分」の商品コードが、この企画の商品にない（' + v + '）'); }); });
     return { plans: plans, errors: errors };
   }
   function sheetPlan(t) { return SH ? SH.plans.filter(function (p) { return p.title === t; })[0] : null; }
@@ -252,7 +257,7 @@
   /* ---------- 画面 ---------- */
   function dt(s) { var m = String(s || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})\D(\d{1,2}):(\d{2})/); return m ? m[1] + '/' + pad(m[2]) + '/' + pad(m[3]) + ' ' + pad(m[4]) + ':' + m[5] + ':00' : null; }
   function idHead() { var m = String(CFG.s || '').match(/\d{2}(\d{2})\D(\d{1,2})/); return m ? m[1] + pad(m[2]) : ''; }
-  function plan2cfg(p) { return { title: p.title, od1: p.od1, od2: p.od2, s: p.s, f: p.f, min: p.min, x: (p.x || []).slice(), only: (p.only || []).slice(), items: p.items.length ? p.items.map(function (x) { return { code: x.code, amt: x.amt, n: x.n }; }) : [{ code: '', amt: '', n: '' }] }; }
+  function plan2cfg(p) { return { title: p.title, od1: p.od1, od2: p.od2, s: p.s, f: p.f, min: p.min, x: (p.x || []).slice(), only: (p.only || []).slice(), skip: (p.skip || []).slice(), items: p.items.length ? p.items.map(function (x) { return { code: x.code, amt: x.amt, n: x.n }; }) : [{ code: '', amt: '', n: '' }] }; }
   function form() {
     var sp1 = SH && sheetPlan(CFG.title); if (sp1) CFG = plan2cfg(sp1); // 画面の値は、いつも貼り付けたシートの内容
     var ymd = function (v) { return esc(String(v || '').replace(/-/g, '/').replace('T', ' ')); };
@@ -262,6 +267,7 @@
       '<tr><td>使える期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
       '<tr><td>使える条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上の注文' : 'なし') + '</td></tr>' +
       '<tr><td>使えない商品</td><td>' + ((CFG.x || []).length ? '<details><summary style="cursor:pointer">' + CFG.x.length + '商品（このクーポンは使えない）</summary>' + CFG.x.map(esc).join('<br>') + '</details>' : 'なし') + '</td></tr>' +
+      ((CFG.skip || []).length ? '<tr><td>配らない分</td><td><details><summary style="cursor:pointer">' + CFG.skip.length + '件（この会員のこの商品は数えない）</summary>' + CFG.skip.map(esc).join('<br>') + '</details></td></tr>' : '') +
       '<tr><td>クーポン</td><td><details><summary style="cursor:pointer">' + codes.length + '商品（1つ買うごと）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋'); }).join('<br>') + '</details></td></tr>' +
       '<tr><td>会員を指定</td><td>' + ((CFG.only || []).length ? '<b>' + esc(CFG.only.join('、')) + '</b> だけに配る <span class="mu">シートの「会員番号」</span>' : '<input type="text" class="on1" value="' + esc(ONLY) + '" style="width:260px" placeholder="空＝購入者全員。入れるとその会員だけ（試し用）">') + '</td></tr></table>';
     $('.fm').innerHTML = h;
@@ -295,15 +301,19 @@
   }
   function build(od, items, sfx) {
     var byCode = {}; items.forEach(function (x) { (byCode[x.code] = byCode[x.code] || []).push({ amt: +x.amt, n: +x.n }); });
-    var need = {}, amts = {}, guest = 0, canN = 0, buyers = {}, bags = 0;
+    var need = {}, amts = {}, guest = 0, canN = 0, buyers = {}, bags = 0, skip = {}, hit = {}, skipN = 0;
+    (CFG.skip || []).forEach(function (v) { skip[v] = 1; }); // 「配らない分」：会員番号:商品コード
     od.lines.forEach(function (l) {
       var sp = byCode[l.code]; if (!sp || !l.q) return;
       if (od.can[l.no]) { canN += l.q; return; }
       var m = od.mem[l.no]; if (m == null) return;
       if (!m || /^-?\d+$/.test(m) && +m <= 0) { guest += l.q; return; } // ゲスト購入は、注文検索のCSVで会員番号が「-1」になる（空ではない）。会員として数えると、宛先に -1 が入り取込が止まる
+      if (skip[m + ':' + l.code]) { hit[m + ':' + l.code] = 1; skipN += l.q; return; }
       bags += l.q; buyers[m] = (buyers[m] || 0) + l.q;
       sp.forEach(function (s) { amts[s.amt] = 1; var k = m + '|' + s.amt; need[k] = (need[k] || 0) + s.n * l.q; });
     });
+    var noHit = Object.keys(skip).filter(function (v) { return !hit[v]; });
+    if (noHit.length) throw new Error('シートの「配らない分」に当てはまる注文がない（' + noHit.join('、') + '）。会員番号と商品コードを確かめる');
     var groups = [], coupons = [], head = idHead();
     Object.keys(amts).map(Number).sort(function (a, b) { return a - b; }).forEach(function (amt) {
       var mems = Object.keys(buyers).map(function (m) { return { m: m, n: need[m + '|' + amt] || 0 }; }).filter(function (x) { return x.n; });
@@ -317,7 +327,7 @@
       }
     });
     if (groups.length) groups.push({ name: CFG.title + ALL, label: 'お知らせメールの宛先（全員）', members: Object.keys(buyers), ids: [] }); // 券ごとのグループに送ると、2種類もらう人に2通届くため
-    return { groups: groups, coupons: coupons, buyers: Object.keys(buyers).length, bags: bags, guest: guest, can: canN, multi: Object.keys(buyers).filter(function (m) { return buyers[m] > 1; }).length, only: od.only || null, sheetOnly: !!(od.only && CFG.only && CFG.only.length) };
+    return { groups: groups, coupons: coupons, buyers: Object.keys(buyers).length, bags: bags, guest: guest, can: canN, multi: Object.keys(buyers).filter(function (m) { return buyers[m] > 1; }).length, only: od.only || null, sheetOnly: !!(od.only && CFG.only && CFG.only.length), skip: skipN };
   }
   function mine(name, title) { name = String(name || ''); return name.slice(0, title.length + 1) === title + ' ' && /^[\d,]+円クーポン（\d+枚目）$/.test(name.slice(title.length + 1)); }
   var TRIAL = '試し（指定した会員だけ）';
@@ -334,7 +344,7 @@
   }
   function preview() {
     var r = S.res, h = r.only ? '<h4 class="wa">' + (r.sheetOnly ? '' : '試し：') + '会員番号 ' + esc(r.only.join('、')) + ' だけに配る（購入者には配らない）</h4>' : '<h4>購入者 ' + r.buyers + '人・' + r.bags + '個' + (r.multi ? '（2個以上 ' + r.multi + '人）' : '') + '</h4>' +
-      (r.guest ? '<div class="wa">ゲスト購入 ' + r.guest + '個：会員でないため配れない</div>' : '') + (r.can ? '<div class="mu">キャンセル ' + r.can + '個は除く</div>' : '');
+      (r.guest ? '<div class="wa">ゲスト購入 ' + r.guest + '個：会員でないため配れない</div>' : '') + (r.can ? '<div class="mu">キャンセル ' + r.can + '個は除く</div>' : '') + (r.skip ? '<div class="wa">シートの「配らない分」 ' + r.skip + '個：今回は配らない</div>' : '');
     h += '<table><tr><th>配るクーポン</th><th>人数</th><th>状態</th></tr>';
     r.groups.forEach(function (g) { h += '<tr><td>' + esc(g.label) + '</td><td>' + g.members.length + '人</td>' + gstate(g) + '</tr>'; });
     h += '</table>';
