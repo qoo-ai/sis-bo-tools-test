@@ -238,8 +238,11 @@
     }
     if (old && old.offsetParent) { var a = build(v, s, false, { left: true }); a.style.cssText = 'width:100%;max-width:250px;margin:0 0 6px'; old.parentNode.insertBefore(a, old); old.style.setProperty('display', 'none', 'important'); old.setAttribute('data-sis-hide', '1'); done.push('左上'); }
     if (goods) { var q = D.querySelector('.block-contact-about-goods') || D.querySelector('.block-add-cart'); if (q) put(q, 'after', 'width:100%;max-width:340px;margin:16px ' + (SP ? 'auto' : '0') + ' 14px;order:' + getComputedStyle(q).order /* 商品ページの右側はCSSの order で並んでいるので、問い合わせリンクと同じ順番にそろえる */, '問い合わせリンクの下'); }
+    /* 注文の流れのページについて（2026-12-31 実測）
+       ・PCの買い物かごと注文の確認は、注文画面の共通ヘッダー（COMMON_ORDER_HEADER）で出ていて、user.js が入っていない＝いまの読み込み行ではここまで届かない（スマホの買い物かごは user_sb.js が入っているので出る）
+       ・注文の確認（決済のページ）は、店舗側の制限（Content-Security-Policy）で jsDelivr からのJSが読み込めない。出すなら、店舗のサーバーに置くファイル（/js/usr/。配送日ツールの sis_hb.js と同じ置き方）にする必要がある。メルカートへの確認が先 */
     else if (cart) { // 買い物かご（STEP1）：PCは右の「ご注文手続きへ」の枠の下、スマホは商品の一覧の下。かごが空のときは出さない
-      if (D.querySelector('.block-cart--goods-list')) { var cp = D.querySelector('.block-cart--side-contents .block-cart--procedure'); if (cp) put(cp, 'after', 'width:100%;max-width:340px;margin:16px auto 0', 'かご 右の枠の下'); else put(D.querySelector('.block-cart--body'), 'after', MID, 'かご 商品の下'); }
+      if (D.querySelector('.block-cart--goods-list')) { var cp = D.querySelector('.block-cart--side-contents .block-cart--procedure'); if (cp) put(cp, 'after', 'width:100%;max-width:340px;margin:16px auto 12px', 'かご 右の枠の下'); else put(D.querySelector('.block-cart--body'), 'after', MID, 'かご 商品の下'); }
     }
     else if (est) { // 注文の確認（STEP3）：PCは右の金額の枠の下、スマホはページのいちばん下（「注文を確定する」より上には置かない）
       var es = D.querySelector('.block-order-estimate--side-contents'); if (es && es.offsetParent) put(es, 'in', 'width:100%;max-width:340px;margin:16px auto 0', '注文の確認 右の枠の下'); else if (SP) put(D.querySelector('.block-order-estimate'), 'after', MID, '注文の確認 いちばん下');
