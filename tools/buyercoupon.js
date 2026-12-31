@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.24：表示のみ変更。対象商品の一覧を表にした（商品コード／付与クーポン／商品名）
  *  ・v1.23：表示のみ変更。購入者付与の企画では、設定の表の行名を「付与内容」から「対象商品」に（商品ごとの金額×枚数を並べる行のため）。会員指定の企画は「付与内容」のまま
  *  ・v1.22：表示のみ変更。完了した企画の一覧（「完了：企画名（送信日時）」）を表示しない。すべて完了したときの「すべての企画が完了しています」だけ残す
  *  ・v1.21：付与とお知らせメールの送信が済んだ企画は「企画」の一覧にも出さない（残っている企画だけを表示）。完了した企画は、一覧の下に「完了：企画名（送信日時）」と表示する。付与済みでメールが未送信の企画は残す（③ を押すため）。付与・送信の処理は変更なし
@@ -27,7 +28,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.23 (2026-12-31)';
+  var VER = '購入者クーポン v1.24 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -118,7 +119,7 @@
     '#sisbc table{border-collapse:collapse;width:100%;font-size:12px;margin-top:4px}#sisbc td,#sisbc th{border-bottom:1px solid #eee;padding:4px;text-align:left}' +
     '#sisbc input{font-size:12px;padding:3px 4px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box}' +
     '#sisbc .ok{color:#2b8a3e;font-weight:bold}#sisbc .ng{color:#c92a2a;font-weight:bold}#sisbc .wa{color:#e8590c;font-weight:bold}#sisbc .mu{color:#868e96}' +
-    '#sisbc button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sisbc button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sisbc button:disabled{opacity:.45;cursor:not-allowed}#sisbc button.stp{background:#e9ecef;color:#868e96;border:1px solid #dee2e6;font-weight:bold}#sisbc button.stp.on{background:' + C1 + ';color:#fff;border-color:' + C1 + '}#sisbc button.stp:disabled{opacity:.6}#sisbc input[readonly],#sisbc textarea[readonly]{background:#f1f3f5;color:#495057;border-color:#f1f3f5;cursor:default;outline:none}#sisbc .gn{color:#868e96;font-size:11px}' +
+    '#sisbc button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sisbc button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sisbc button:disabled{opacity:.45;cursor:not-allowed}#sisbc button.stp{background:#e9ecef;color:#868e96;border:1px solid #dee2e6;font-weight:bold}#sisbc button.stp.on{background:' + C1 + ';color:#fff;border-color:' + C1 + '}#sisbc button.stp:disabled{opacity:.6}#sisbc input[readonly],#sisbc textarea[readonly]{background:#f1f3f5;color:#495057;border-color:#f1f3f5;cursor:default;outline:none}#sisbc .gn{color:#868e96;font-size:11px}#sisbc .gt th{font-size:11px;color:#868e96;font-weight:normal}#sisbc .gt td{vertical-align:top;white-space:nowrap}#sisbc .gt td:last-child{white-space:normal}' +
     '#sisbc textarea,#sisbc select{font-size:12px;padding:4px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box;width:100%}#sisbc .ml{margin-top:16px;border-top:2px solid ' + C1 + ';padding-top:4px}#sisbc .ml td:first-child{width:90px;vertical-align:top}#sisbc .del{border:none;background:none;color:#868e96;font-size:16px;cursor:pointer;padding:0 4px;margin:0}#sisbc h4{margin:12px 0 2px;font-size:13px}</style>' +
     '<div class="hd"><span>SIS 購入者クーポン（' + (STG ? 'stg 検証環境' : '本番') + '）</span><span title="' + VER + '"><a href="#" class="x" style="color:#222;text-decoration:none">×</a></span></div>' +
     '<div class="bd"><div class="fm"></div><button class="ld stp">① 確認</button><button class="go stp" disabled>② クーポン作成＆付与</button><div class="msg"></div><div class="pv"></div><div class="ml"></div></div>';
@@ -314,7 +315,7 @@
     var ymd = function (v) { return esc(String(v || '').replace(/-/g, '/').replace('T', ' ')); };
     var mem = (CFG.only || []).length > 0, by = {}, codes = []; CFG.items.forEach(function (x) { if (!x.code) return; if (!by[x.code]) { by[x.code] = []; codes.push(x.code); } by[x.code].push((+x.amt).toLocaleString() + '円×' + x.n + '枚'); });
     var grant = mem ? codes.map(function (c) { return (c === MEMBER_ROW ? '' : esc(c) + '　') + by[c].join('＋'); }).join('<br>')
-      : '<details><summary style="cursor:pointer">' + codes.length + '件（購入1点ごとに付与）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋') + gnSpan(c); }).join('<br>') + '</details>';
+      : '<details><summary style="cursor:pointer">' + codes.length + '件（購入1点ごとに付与）</summary><table class="gt"><tr><th>商品コード</th><th>付与クーポン</th><th>商品名</th></tr>' + codes.map(function (c) { return '<tr><td>' + esc(c) + '</td><td>' + by[c].join('<br>') + '</td><td><span class="gn" data-c="' + esc(c) + '">' + esc(GN[c] || '') + '</span></td></tr>'; }).join('') + '</table></details>';
     var h = !SH || doneSent(CFG.title) ? sheetBox() : sheetBox() + '<table>' +
       '<tr><td style="width:90px">付与方法</td><td>' + (mem ? '会員指定' : '購入者付与（対象商品の購入会員に付与）') + '</td></tr>' +
       '<tr><td>付与対象</td><td>' + (mem ? '会員番号 <b>' + esc(CFG.only.join('、')) + '</b>' : '注文日 ' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + ' に対象商品を購入した会員') + '</td></tr>' +
