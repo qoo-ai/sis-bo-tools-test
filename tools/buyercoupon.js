@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.27：購入者付与の注文日を任意に。開始・終了とも空欄のときは、対象商品コードごとに注文検索（商品コード指定）で全期間の注文を読み、対象商品を購入した会員すべてに付与する。注文日を入力した企画の読み方は変更なし。片方だけの入力はエラー
  *  ・v1.26：表示のみ変更。対象外商品の一覧も、対象商品と同じ表にした（商品コード／商品名）
  *  ・v1.25：表示のみ変更。① 確認の結果の「ゲスト購入 n点」を開くと、注文番号・商品コード・数量の一覧を表示（氏名は表示しない。会員と判明した方を会員指定で追加するための控え）。人数・付与の計算は変更なし
  *  ・v1.24：表示のみ変更。対象商品の一覧を表にした（商品コード／付与クーポン／商品名）
@@ -30,7 +31,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.26 (2026-12-31)';
+  var VER = '購入者クーポン v1.27 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -82,7 +83,8 @@
           else if (md === '会員指定' && !cur.only.length) cur.err.push(no + '：付与方法が「会員指定」ですが、会員番号が未入力です');
           else if (md === '購入者付与' && cur.only.length) cur.err.push(no + '：付与方法が「購入者付与」ですが、会員番号が入力されています'); }
         if (cur.only.length) { if (cur.skip.length) cur.err.push(no + '：会員指定の企画では、付与除外は使用できません'); } // 会員指定：注文は参照しないため、注文日は不要
-        else if (!a || !b) cur.err.push(no + '：注文日が未入力か、日付として読み取れません'); else if (a.d > b.d) cur.err.push(no + '：注文日の終了が開始より前です');
+        else if (!g(r, 'od1').trim() && !g(r, 'od2').trim()) { /* 注文日なし（v1.27）＝対象商品を購入した会員すべて */ }
+        else if (!a || !b) cur.err.push(no + '：注文日は、開始・終了の両方を入力するか、両方を空欄にしてください（日付として読み取れない場合もこの表示になります）'); else if (a.d > b.d) cur.err.push(no + '：注文日の終了が開始より前です');
         if (!s || !f) cur.err.push(no + '：有効期間が未入力か、日時として読み取れません'); else if (s.dt >= f.dt) cur.err.push(no + '：有効期間の終了が開始より前です');
         if (mn === '' || mn === '0') cur.min = ''; else if (!/^\d+$/.test(mn)) cur.err.push(no + '：利用条件（最低注文金額）は数字で入力してください'); // 空欄・0＝条件なし
         if (cur.sj === '確認中' || cur.bd === '確認中') cur.err.push(no + '：メール件名・本文が「確認中」です'); else if (!cur.sj !== !cur.bd) cur.err.push(no + '：メール件名と本文は、両方入力するか、両方空欄にしてください'); // 両方空欄＝お知らせメールを送らない企画
@@ -223,6 +225,26 @@
     return t;
   }
 
+  /* 注文日の指定なし（v1.27）：対象商品コードごとに、注文検索の「商品コード」で全期間の注文を読む。注文検索の商品コードは部分一致のため、明細は商品コードが完全に一致する行だけを使う */
+  async function ordersByGoods() {
+    var codes = []; CFG.items.forEach(function (x) { if (x.code && codes.indexOf(x.code) < 0) codes.push(x.code); });
+    var mem = {}, can = {}, lines = [];
+    var one = async function (cd) {
+      var O = parseCSV(await post('sales/search.aspx', [['mode', 'VIEW_CSV'], ['goods', cd], ['max', '100000'], ['view.cancel_dt', '1'], ['view.customer', '1'], ['view.order_dt', '1']]));
+      if (!O.length) return;
+      var oh = O[0] || [], iNo = oh.indexOf('注文番号'), iC = oh.indexOf('キャンセル日'), iM = oh.indexOf('会員番号');
+      if (iNo < 0 || iM < 0) throw new Error('注文検索のCSVに注文番号・会員番号の列がありません');
+      O.slice(1).forEach(function (c) { var no = c[iNo]; if (!no) return; if (c[iC]) can[no] = 1; else mem[no] = (c[iM] || '').trim(); });
+      var Dt = parseCSV(await post('sales/search.aspx', [['mode', 'DETAIL_CSV'], ['goods', cd], ['max', '200000'], ['csvview.goods', '1'], ['csvview.qty', '1']]));
+      if (!Dt.length) return;
+      var dh = Dt[0] || [], jNo = dh.indexOf('注文番号'), jG = dh.indexOf('商品コード'), jQ = dh.indexOf('数量');
+      if (jNo < 0 || jG < 0 || jQ < 0) throw new Error('注文明細のCSVに注文番号・商品コード・数量の列がありません');
+      Dt.slice(1).forEach(function (c) { if ((c[jG] || '').trim() === cd) lines.push({ no: c[jNo], code: cd, q: +c[jQ] || 0 }); });
+    };
+    log('注文を読む（注文日の指定なし・商品コード ' + codes.length + '件）');
+    for (var i = 0; i < codes.length; i += 3) await Promise.all(codes.slice(i, i + 3).map(one));
+    return { mem: mem, can: can, lines: lines };
+  }
   async function orders() {
     var only = onlyList();
     if (only.length) { // 試し：注文は読まず、指定した会員が各商品を1つずつ買ったものとして数える
@@ -231,6 +253,7 @@
       only.forEach(function (m) { mm['T' + m] = m; Object.keys(cd).forEach(function (c) { ln.push({ no: 'T' + m, code: c, q: 1 }); }); });
       return { mem: mm, can: {}, lines: ln, only: only };
     }
+    if (!CFG.od1 && !CFG.od2) return await ordersByGoods(); // 注文日の指定なし（v1.27）
     var a = CFG.od1.replace(/-/g, '/'), b = CFG.od2.replace(/-/g, '/');
     log('注文を読む ' + a + '〜' + b);
     var O = parseCSV(await post('sales/search.aspx', [['mode', 'VIEW_CSV'], ['order_dt1', a], ['order_dt2', b], ['max', '100000'], ['view.cancel_dt', '1'], ['view.customer', '1'], ['view.order_dt', '1']]));
@@ -320,7 +343,7 @@
       : '<details><summary style="cursor:pointer">' + codes.length + '件（購入1点ごとに付与）</summary><table class="gt"><tr><th>商品コード</th><th>付与クーポン</th><th>商品名</th></tr>' + codes.map(function (c) { return '<tr><td>' + esc(c) + '</td><td>' + by[c].join('<br>') + '</td><td><span class="gn" data-c="' + esc(c) + '">' + esc(GN[c] || '') + '</span></td></tr>'; }).join('') + '</table></details>';
     var h = !SH || doneSent(CFG.title) ? sheetBox() : sheetBox() + '<table>' +
       '<tr><td style="width:90px">付与方法</td><td>' + (mem ? '会員指定' : '購入者付与（対象商品の購入会員に付与）') + '</td></tr>' +
-      '<tr><td>付与対象</td><td>' + (mem ? '会員番号 <b>' + esc(CFG.only.join('、')) + '</b>' : '注文日 ' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + ' に対象商品を購入した会員') + '</td></tr>' +
+      '<tr><td>付与対象</td><td>' + (mem ? '会員番号 <b>' + esc(CFG.only.join('、')) + '</b>' : (CFG.od1 ? '注文日 ' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + ' に対象商品を購入した会員' : '対象商品を購入した会員（注文日の指定なし）')) + '</td></tr>' +
       '<tr><td>' + (mem ? '付与内容' : '対象商品') + '</td><td>' + grant + '</td></tr>' +
       '<tr><td>有効期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
       '<tr><td>利用条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上のご注文' : 'なし') + '</td></tr>' +
@@ -349,7 +372,7 @@
   function validate() {
     var sp0 = sheetPlan(CFG.title); if (!SH || !sp0) throw new Error('依頼シートを貼り付け、企画を選択してください'); if (sp0.err.length) throw new Error('この企画は依頼シートに入力不備があります（上のオレンジ色の行）');
     if (!CFG.title) throw new Error('企画名が未入力です');
-    if (!onlyList().length && (!CFG.od1 || !CFG.od2)) throw new Error('注文日が未入力です');
+    if (!onlyList().length && (!CFG.od1 !== !CFG.od2)) throw new Error('注文日は、開始・終了の両方を入力するか、両方を空欄にしてください');
     if (!dt(CFG.s) || !dt(CFG.f)) throw new Error('有効期間が未入力です');
     if (dt(CFG.s) >= dt(CFG.f)) throw new Error('有効期間の終了が開始より前です');
     if (CFG.min && !(+CFG.min > 0 && /^\d+$/.test(String(CFG.min)))) throw new Error('利用条件（最低注文金額）は数字で入力してください（例：2000）');
@@ -437,7 +460,7 @@
       var bad = r.groups.filter(function (g) { return S.gex[g.name] != null && S.gex[g.name] !== 0 && S.gex[g.name] !== g.members.length; });
       if (bad.length) throw new Error('同じ名前で人数の異なる会員グループがあります：' + bad.map(function (g) { return g.name; }).join('、'));
       var miss = r.groups.filter(function (g) { return S.gex[g.name] == null; });
-      if (miss.length) await importCSV('tmpcustomergrp', ['会員グループ名', '備考'], miss.map(function (g) { return [g.name, 'SIS購入者クーポン ' + (r.only ? (r.sheetOnly ? '会員指定（' + r.only.join('・') + '）' : TRIAL) : CFG.od1 + 'から' + CFG.od2 + 'の購入会員') + TERM + CFG.s + '〜' + CFG.f]; }), async function () { await refresh(); return miss.every(function (g) { return S.gex[g.name] != null; }); });
+      if (miss.length) await importCSV('tmpcustomergrp', ['会員グループ名', '備考'], miss.map(function (g) { return [g.name, 'SIS購入者クーポン ' + (r.only ? (r.sheetOnly ? '会員指定（' + r.only.join('・') + '）' : TRIAL) : (CFG.od1 ? CFG.od1 + 'から' + CFG.od2 + 'の購入会員' : '対象商品の購入会員（注文日の指定なし）')) + TERM + CFG.s + '〜' + CFG.f]; }), async function () { await refresh(); return miss.every(function (g) { return S.gex[g.name] != null; }); });
       await refresh();
       var empty = r.groups.filter(function (g) { return !S.gex[g.name]; });
       if (empty.length) { var rows = []; empty.forEach(function (g) { g.members.forEach(function (m) { rows.push([g.name, m]); }); }); await importCSV('tmpcustomergrpmember', ['会員グループ名', '会員番号'], rows, async function () { await refresh(); return empty.every(function (g) { return S.gex[g.name] === g.members.length; }); }); }
