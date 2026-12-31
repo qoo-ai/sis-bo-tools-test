@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.22：表示のみ変更。完了した企画の一覧（「完了：企画名（送信日時）」）を表示しない。すべて完了したときの「すべての企画が完了しています」だけ残す
  *  ・v1.21：付与とお知らせメールの送信が済んだ企画は「企画」の一覧にも出さない（残っている企画だけを表示）。完了した企画は、一覧の下に「完了：企画名（送信日時）」と表示する。付与済みでメールが未送信の企画は残す（③ を押すため）。付与・送信の処理は変更なし
  *  ・v1.20：お知らせメールを送信済みの企画は「送信対象」の一覧に出さない（未送信の企画だけを表示）。送信済みかどうかは、① 確認の結果に「お知らせメール：送信済み（日時）」と表示する。③ に色が付くのは、送信対象が選択中の企画と同じときだけ。付与・送信の処理は変更なし
  *  ・v1.19：表示のみ変更。お知らせメールの件名・本文を、入力できない見た目（灰色）にそろえた。付与方法の「（注文は参照しません）」を削除。対象外商品の文言を「このクーポンが利用できない商品」に。対象商品・対象外商品の一覧を開くと、商品コードの横に商品名を表示（BOの商品検索を読むだけ。読めなくてもコードは表示され、付与の処理には関与しない）
@@ -25,7 +26,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.21 (2026-12-31)';
+  var VER = '購入者クーポン v1.22 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -105,7 +106,7 @@
     var p = sheetPlan(CFG.title);
     return '<div class="sh" style="' + css + '">企画 <select class="sp" style="width:auto;min-width:180px">' + SH.plans.filter(function (x) { return !doneSent(x.title); }).map(function (x) { return '<option value="' + esc(x.title) + '"' + (x.title === CFG.title ? ' selected' : '') + '>' + esc(x.title) + (x.err.length ? '（入力不備あり）' : '') + '</option>'; }).join('') + '</select>　<a href="#" class="sr">貼り付けをやり直す</a> <span class="mu">' + esc(SH.at) + '</span>' +
       (p && p.err.length && !doneSent(p.title) ? '<div class="wa" style="margin-top:4px">依頼シートを修正し、貼り付けをやり直してください<br>' + p.err.map(esc).join('<br>') + '</div>' : '') +
-      (function () { var dn = SH.plans.filter(function (x) { return doneSent(x.title); }); return dn.length ? '<div class="mu" style="margin-top:4px">' + (dn.length === SH.plans.length ? '<span class="ok">すべての企画が完了しています</span><br>' : '') + '完了（付与・メール送信済み）：' + dn.map(function (x) { return esc(x.title) + '（' + esc(doneSent(x.title).replace(/^\d{4}\//, '')) + '）'; }).join('、') + '</div>' : ''; })() + '</div>';
+      (SH.plans.length && SH.plans.every(function (x) { return doneSent(x.title); }) ? '<div class="ok" style="margin-top:4px">すべての企画が完了しています</div>' : '') + '</div>';
   }
 
   var old = document.getElementById('sisbc'); if (old) old.remove();
