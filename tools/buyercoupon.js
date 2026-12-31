@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.15：依頼シートの読み取りのみ変更。同じ企画名の行は、その企画の2行目以降として読む（企画名は全行に記入。空欄の行を上の企画の続きとして読む従来の形式も可）。2行目以降の企画単位の項目は「同上」・空欄・1行目と同じ値を可とする。「付与方法」列（購入者付与／会員指定）がある場合は、会員番号の有無と一致するかを確認する。作成・メール送信の処理は変更なし
  *  ・v1.14：画面とシートの用語を業務用語に統一（付与・有効期間・利用条件・対象外商品・付与除外）。必須は「企画名・有効期間・クーポン金額・付与枚数」。購入者に付与する企画は「注文日・対象商品コード」、会員指定の企画は「会員番号」が加わる。利用条件・対象外商品・メールは空欄可
  *  ・「配らない分」列（v1.13。v1.14 から列名は「付与除外」）：「会員番号:商品コード」と書いた分は、その会員のその商品を数えない（確認中の分をいったん外し、あとで別の企画で配る）。当てはまる注文がなければ止める
  *  ・「会員番号」列（v1.11）：書いた企画は、注文を見ずにその会員だけに配る（あとから会員と分かった人）。画面の「会員を指定」は試し用で、企画を切り替えると空に戻る
@@ -18,7 +19,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.14 (2026-12-31)';
+  var VER = '購入者クーポン v1.15 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -35,10 +36,10 @@
   function numTxt(v) { return String(v || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/[,，円枚\s]/g, ''); }
   function p2(n) { return ('0' + n).slice(-2); }
   function dparse(v, end) { var m = String(v || '').trim().match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?)?$/); if (!m) return null; var d = m[1] + '-' + p2(+m[2]) + '-' + p2(+m[3]); return { d: d, dt: d + 'T' + (m[4] != null ? p2(+m[4]) + ':' + m[5] : end ? '23:59' : '00:00') }; }
-  var COLS = { title: '企画名', od1: '注文日（開始', od2: '注文日（終了', s: '有効期間（開始', f: '有効期間（終了', min: '利用条件', code: '対象商品コード', amt: 'クーポン金額', n: '付与枚数', x: '対象外商品コード', only: '会員番号', skip: '付与除外', sj: 'メール件名', bd: 'メール本文', ck: '入力チェック' };
+  var COLS = { title: '企画名', mode: '付与方法', od1: '注文日（開始', od2: '注文日（終了', s: '有効期間（開始', f: '有効期間（終了', min: '利用条件', code: '対象商品コード', amt: 'クーポン金額', n: '付与枚数', x: '対象外商品コード', only: '会員番号', skip: '付与除外', sj: 'メール件名', bd: 'メール本文', ck: '入力チェック' };
   var MEMBER_ROW = '会員指定'; // 会員指定の企画で、対象商品コードが空欄の行に入れる内部の値（注文は参照しないため、商品コードは不要）
   function sheetParse(text) {
-    var rows = tsv(text), hi = -1, col = {}, errors = [], plans = [], cur = null, flat = function (c) { return String(c || '').replace(/\s/g, ''); };
+    var rows = tsv(text), hi = -1, col = {}, errors = [], plans = [], cur = null, raws = {}, PK = ['mode', 'od1', 'od2', 's', 'f', 'min', 'x', 'only', 'skip', 'sj', 'bd'], flat = function (c) { return String(c || '').replace(/\s/g, ''); };
     for (var i = 0; i < rows.length && hi < 0; i++) if (rows[i].some(function (c) { return flat(c).indexOf(COLS.title) === 0; }) && rows[i].some(function (c) { return flat(c).indexOf(COLS.amt) === 0; })) hi = i;
     if (hi < 0) return { plans: [], errors: ['依頼シートの見出し行（企画名、クーポン金額など）が見つかりません。「依頼」タブ全体をコピーしてください'] };
     Object.keys(COLS).forEach(function (k) { rows[hi].forEach(function (c, j) { if (col[k] == null && flat(c).indexOf(COLS[k]) === 0) col[k] = j; }); });
@@ -46,8 +47,13 @@
     var g = function (r, k) { return col[k] == null || r[col[k]] == null ? '' : String(r[col[k]]).trim(); };
     for (var k = hi + 1; k < rows.length; k++) {
       var r = rows[k], no = (k + 1) + '行目', t = g(r, 'title'), code = g(r, 'code'), amtRaw = g(r, 'amt'), nRaw = g(r, 'n'); if (!t && !code && !amtRaw && !nRaw) continue;
-      if (t) {
-        if (plans.some(function (p) { return p.title === t; })) errors.push(no + '：企画名「' + t + '」が重複しています');
+      var ex = t ? plans.filter(function (p) { return p.title === t; })[0] : null;
+      if (ex) { // 同じ企画名の行＝その企画の2行目以降。企画単位の項目は「同上」・空欄・1行目と同じ値のいずれか
+        cur = ex;
+        var diff = PK.filter(function (q) { var v = g(r, q); return v && v !== '同上' && v !== raws[t][q]; });
+        if (diff.length) cur.err.push(no + '：企画の2行目以降は、企画単位の項目（' + diff.map(function (q) { return COLS[q].replace(/（.*$/, ''); }).filter(function (v, i, o) { return o.indexOf(v) === i; }).join('、') + '）を1行目と同じにするか、空欄にしてください');
+      } else if (t) {
+        raws[t] = {}; PK.forEach(function (q) { raws[t][q] = g(r, q); });
         var a = dparse(g(r, 'od1')), b = dparse(g(r, 'od2')), s = dparse(g(r, 's')), f = dparse(g(r, 'f'), true), mn = numTxt(g(r, 'min'));
         cur = { title: t, od1: a ? a.d : '', od2: b ? b.d : '', s: s ? s.dt : '', f: f ? f.dt : '', min: mn, items: [], x: [], only: [], skip: [], sj: g(r, 'sj'), bd: g(r, 'bd'), err: [] }; plans.push(cur);
         var xs = g(r, 'x').split(/[\s,、，]+/).filter(function (v) { return v && v !== 'なし'; }); // 空欄・「なし」＝対象外商品なし
@@ -60,6 +66,10 @@
         var sk = g(r, 'skip').split(/[\s,、，]+/).filter(function (v) { return v; }).map(function (v) { return v.replace('：', ':'); });
         cur.skip = sk.filter(function (v, i) { return sk.indexOf(v) === i; });
         sk.forEach(function (v) { if (!/^\d+:[0-9A-Za-z-]+$/.test(v)) cur.err.push(no + '：付与除外は「会員番号:商品コード」の形式で入力してください（' + v + '）'); });
+        if (col.mode != null) { var md = g(r, 'mode'); // 付与方法の列がある場合：会員番号の有無と一致するかを確認
+          if (md !== '購入者付与' && md !== '会員指定') cur.err.push(no + '：付与方法が未入力です（購入者付与／会員指定）');
+          else if (md === '会員指定' && !cur.only.length) cur.err.push(no + '：付与方法が「会員指定」ですが、会員番号が未入力です');
+          else if (md === '購入者付与' && cur.only.length) cur.err.push(no + '：付与方法が「購入者付与」ですが、会員番号が入力されています'); }
         if (cur.only.length) { if (cur.skip.length) cur.err.push(no + '：会員指定の企画では、付与除外は使用できません'); } // 会員指定：注文は参照しないため、注文日は不要
         else if (!a || !b) cur.err.push(no + '：注文日が未入力か、日付として読み取れません'); else if (a.d > b.d) cur.err.push(no + '：注文日の終了が開始より前です');
         if (!s || !f) cur.err.push(no + '：有効期間が未入力か、日時として読み取れません'); else if (s.dt >= f.dt) cur.err.push(no + '：有効期間の終了が開始より前です');
