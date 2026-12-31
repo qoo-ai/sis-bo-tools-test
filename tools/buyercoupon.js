@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.18：表示のみ変更。ボタンに番号を付けた（① 確認／② クーポン作成＆付与／③ 送信画面を開く）。次に押すボタンだけ色を付け、ほかは灰色にする。企画を切り替えたとき、その企画が付与済みなら「送信対象」も同じ企画に合わせる。処理は変更なし
  *  ・v1.17：表示のみ変更。設定の表に「付与方法」の行を追加（会員指定／購入者付与を付与対象から分離）。ボタン名を「作成」→「クーポン作成＆付与」に変更。処理は変更なし
  *  ・v1.16：企画名が空欄の行はエラーにする（上の企画の続きとして読まない）。依頼シートの「入力チェック」列が壊れていても、ツール側だけで止められるようにするため。ほかは変更なし
  *  ・v1.15：依頼シートの読み取りのみ変更。同じ企画名の行は、その企画の2行目以降として読む（企画名は全行に記入。空欄の行を上の企画の続きとして読む従来の形式も可）。2行目以降の企画単位の項目は「同上」・空欄・1行目と同じ値を可とする。「付与方法」列（購入者付与／会員指定）がある場合は、会員番号の有無と一致するかを確認する。作成・メール送信の処理は変更なし
@@ -21,7 +22,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.17 (2026-12-31)';
+  var VER = '購入者クーポン v1.18 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -108,12 +109,21 @@
     '#sisbc table{border-collapse:collapse;width:100%;font-size:12px;margin-top:4px}#sisbc td,#sisbc th{border-bottom:1px solid #eee;padding:4px;text-align:left}' +
     '#sisbc input{font-size:12px;padding:3px 4px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box}' +
     '#sisbc .ok{color:#2b8a3e;font-weight:bold}#sisbc .ng{color:#c92a2a;font-weight:bold}#sisbc .wa{color:#e8590c;font-weight:bold}#sisbc .mu{color:#868e96}' +
-    '#sisbc button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sisbc button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sisbc button:disabled{opacity:.45;cursor:not-allowed}' +
+    '#sisbc button{padding:7px 14px;margin:10px 6px 0 0;border-radius:6px;border:1px solid #888;background:#f8f8f8;cursor:pointer}#sisbc button.go{background:' + C1 + ';color:#fff;border:none;font-weight:bold}#sisbc button:disabled{opacity:.45;cursor:not-allowed}#sisbc button.stp{background:#e9ecef;color:#868e96;border:1px solid #dee2e6;font-weight:bold}#sisbc button.stp.on{background:' + C1 + ';color:#fff;border-color:' + C1 + '}#sisbc button.stp:disabled{opacity:.6}' +
     '#sisbc textarea,#sisbc select{font-size:12px;padding:4px;border:1px solid #ccc;border-radius:3px;box-sizing:border-box;width:100%}#sisbc .ml{margin-top:16px;border-top:2px solid ' + C1 + ';padding-top:4px}#sisbc .ml td:first-child{width:90px;vertical-align:top}#sisbc .del{border:none;background:none;color:#868e96;font-size:16px;cursor:pointer;padding:0 4px;margin:0}#sisbc h4{margin:12px 0 2px;font-size:13px}</style>' +
     '<div class="hd"><span>SIS 購入者クーポン（' + (STG ? 'stg 検証環境' : '本番') + '）</span><span title="' + VER + '"><a href="#" class="x" style="color:#222;text-decoration:none">×</a></span></div>' +
-    '<div class="bd"><div class="fm"></div><button class="ld">確認</button><button class="go" disabled>クーポン作成＆付与</button><div class="msg"></div><div class="pv"></div><div class="ml"></div></div>';
+    '<div class="bd"><div class="fm"></div><button class="ld stp">① 確認</button><button class="go stp" disabled>② クーポン作成＆付与</button><div class="msg"></div><div class="pv"></div><div class="ml"></div></div>';
   document.body.appendChild(box);
   var $ = function (s) { return box.querySelector(s); };
+  /* 次に押すボタンだけ色を付ける（① 確認 → ② クーポン作成＆付与 → ③ 送信画面を開く）。画面の変化を見て付け直すだけで、処理には関与しない */
+  var FOCUS = 'top';
+  function step() {
+    var ld = $('.ld'), go = $('.go'), mo = $('.mo'); if (!ld || !go) return;
+    var moOk = !!mo && !mo.disabled, busy = ld.disabled;
+    var n = busy ? 0 : (FOCUS === 'mail' && moOk) ? 3 : !SH ? 0 : !S.res ? 1 : !go.disabled ? 2 : moOk ? 3 : 0;
+    ld.classList.toggle('on', n === 1); go.classList.toggle('on', n === 2); if (mo) mo.classList.toggle('on', n === 3);
+  }
+  try { new MutationObserver(function () { try { step(); } catch (e) {} }).observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] }); } catch (e) {}
   $('.x').onclick = function (e) { e.preventDefault(); box.remove(); };
   function log(m) { console.log('[SISBC]', m); }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -292,7 +302,7 @@
     $('.fm').innerHTML = h;
     var reset = function () { S.res = null; $('.go').disabled = true; $('.pv').innerHTML = ''; };
     if ($('.on1')) $('.on1').onchange = function () { ONLY = this.value.trim(); reset(); };
-    var pick = function (p) { CFG = plan2cfg(p); ONLY = ''; save(); reset(); form(); }; // 企画を切り替えたら、試し用の会員指定は空に戻す
+    var pick = function (p) { CFG = plan2cfg(p); ONLY = ''; save(); reset(); form(); FOCUS = 'top'; var k = CFG.title + ALL; if (typeof M === 'object' && M && M.sel !== k && M.list.some(function (g) { return g.name === k; })) { M.sel = k; mailPick().catch(function () {}); } }; // 企画を切り替えたら、試し用の会員指定は空に戻す
     var st = $('.st'), sp = $('.sp'), sr = $('.sr');
     if (st) { var take = function (v) { if (!v.trim()) return; var r = sheetParse(v); if (r.errors.length) { $('.se').innerHTML = r.errors.slice(0, 10).map(esc).join('<br>'); return; }
         var d = new Date(); SH = { plans: r.plans, at: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + p2(d.getMinutes()) }; try { localStorage.setItem(SK, JSON.stringify(SH)); } catch (e) {}
@@ -372,7 +382,7 @@
     $('.pv').innerHTML = h; $('.go').disabled = done || !r.groups.length;
   }
   $('.ld').onclick = async function () {
-    $('.ld').disabled = true; $('.msg').innerHTML = '<span class="mu">確認中…</span>';
+    FOCUS = 'top'; $('.ld').disabled = true; $('.msg').innerHTML = '<span class="mu">確認中…</span>';
     try {
       var items = validate(), od = await orders(), clash = [];
       await refresh();
@@ -389,7 +399,7 @@
     $('.ld').disabled = false;
   };
   $('.go').onclick = async function () {
-    var r = S.res; $('.go').disabled = true; $('.ld').disabled = true; $('.msg').innerHTML = '<span class="mu">作成中です（数分かかります）</span>';
+    FOCUS = 'top'; var r = S.res; $('.go').disabled = true; $('.ld').disabled = true; $('.msg').innerHTML = '<span class="mu">作成中です（数分かかります）</span>';
     try {
       await refresh();
       var bad = r.groups.filter(function (g) { return S.gex[g.name] != null && S.gex[g.name] !== 0 && S.gex[g.name] !== g.members.length; });
@@ -464,9 +474,9 @@
       '<tr><td>件名</td><td><input class="mj" style="width:100%"' + ro + ' value="' + esc(fill(c.sj)) + '"></td></tr>' +
       '<tr><td>本文</td><td><details><summary style="cursor:pointer">本文を表示</summary><textarea class="mb" rows="12"' + ro + '>' + esc(fill(c.bd)) + '</textarea></details></td></tr>' +
       '<tr><td>テスト送信先</td><td><input class="mt" style="width:100%" value="' + esc(MC.to || DEF.to) + '"></td></tr></table>' +
-      '<div class="mm">' + (c.sj && c.bd ? '' : '<div class="wa">' + (SH && sheetPlan(x.title) ? 'この企画は依頼シートにメール件名・本文がないため、送信できません' : '依頼シートを貼り付けると、件名と本文が入力されます') + '</div>') + '</div><button class="mo go"' + (sent || !M.cps.length || !c.sj || !c.bd ? ' disabled' : '') + '>送信画面を開く</button>' +
+      '<div class="mm">' + (c.sj && c.bd ? '' : '<div class="wa">' + (SH && sheetPlan(x.title) ? 'この企画は依頼シートにメール件名・本文がないため、送信できません' : '依頼シートを貼り付けると、件名と本文が入力されます') + '</div>') + '</div><button class="mo stp"' + (sent || !M.cps.length || !c.sj || !c.bd ? ' disabled' : '') + '>③ 送信画面を開く</button>' +
       (sent && x.rm.indexOf(TRIAL) < 0 ? '' : '<button class="un">' + (x.rm.indexOf(TRIAL) < 0 ? '付与を取り消す' : 'テスト付与を取り消す') + '</button>');
-    $('.ms').onchange = async function () { M.sel = this.value; await mailPick().catch(function (e) { $('.mm').innerHTML = '<div class="ng">' + esc(e.message) + '</div>'; }); };
+    $('.ms').onchange = async function () { FOCUS = 'mail'; M.sel = this.value; await mailPick().catch(function (e) { $('.mm').innerHTML = '<div class="ng">' + esc(e.message) + '</div>'; }); };
     $('.mt').oninput = function () { MC.to = this.value; msave(); };
     $('.mo').onclick = mailOpen; if ($('.un')) $('.un').onclick = undo;
   }
