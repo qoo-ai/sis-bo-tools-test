@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.26：表示のみ変更。対象外商品の一覧も、対象商品と同じ表にした（商品コード／商品名）
  *  ・v1.25：表示のみ変更。① 確認の結果の「ゲスト購入 n点」を開くと、注文番号・商品コード・数量の一覧を表示（氏名は表示しない。会員と判明した方を会員指定で追加するための控え）。人数・付与の計算は変更なし
  *  ・v1.24：表示のみ変更。対象商品の一覧を表にした（商品コード／付与クーポン／商品名）
  *  ・v1.23：表示のみ変更。購入者付与の企画では、設定の表の行名を「付与内容」から「対象商品」に（商品ごとの金額×枚数を並べる行のため）。会員指定の企画は「付与内容」のまま
@@ -29,7 +30,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.25 (2026-12-31)';
+  var VER = '購入者クーポン v1.26 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -323,7 +324,7 @@
       '<tr><td>' + (mem ? '付与内容' : '対象商品') + '</td><td>' + grant + '</td></tr>' +
       '<tr><td>有効期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
       '<tr><td>利用条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上のご注文' : 'なし') + '</td></tr>' +
-      '<tr><td>対象外商品</td><td>' + ((CFG.x || []).length ? '<details><summary style="cursor:pointer">' + CFG.x.length + '件（このクーポンが利用できない商品）</summary>' + CFG.x.map(function (c) { return esc(c) + gnSpan(c); }).join('<br>') + '</details>' : 'なし') + '</td></tr>' +
+      '<tr><td>対象外商品</td><td>' + ((CFG.x || []).length ? '<details><summary style="cursor:pointer">' + CFG.x.length + '件（このクーポンが利用できない商品）</summary><table class="gt"><tr><th>商品コード</th><th>商品名</th></tr>' + CFG.x.map(function (c) { return '<tr><td>' + esc(c) + '</td><td><span class="gn" data-c="' + esc(c) + '">' + esc(GN[c] || '') + '</span></td></tr>'; }).join('') + '</table></details>' : 'なし') + '</td></tr>' +
       ((CFG.skip || []).length ? '<tr><td>付与除外</td><td><details><summary style="cursor:pointer">' + CFG.skip.length + '件（該当会員の該当商品は付与数に含めません）</summary>' + CFG.skip.map(esc).join('<br>') + '</details></td></tr>' : '') +
       '</table>'; // 画面からの会員指定（テスト用の入力欄）は v1.14 で廃止。テストは依頼シートに会員番号を記入した企画で行う
     $('.fm').innerHTML = h;
