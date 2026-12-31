@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.23：表示のみ変更。購入者付与の企画では、設定の表の行名を「付与内容」から「対象商品」に（商品ごとの金額×枚数を並べる行のため）。会員指定の企画は「付与内容」のまま
  *  ・v1.22：表示のみ変更。完了した企画の一覧（「完了：企画名（送信日時）」）を表示しない。すべて完了したときの「すべての企画が完了しています」だけ残す
  *  ・v1.21：付与とお知らせメールの送信が済んだ企画は「企画」の一覧にも出さない（残っている企画だけを表示）。完了した企画は、一覧の下に「完了：企画名（送信日時）」と表示する。付与済みでメールが未送信の企画は残す（③ を押すため）。付与・送信の処理は変更なし
  *  ・v1.20：お知らせメールを送信済みの企画は「送信対象」の一覧に出さない（未送信の企画だけを表示）。送信済みかどうかは、① 確認の結果に「お知らせメール：送信済み（日時）」と表示する。③ に色が付くのは、送信対象が選択中の企画と同じときだけ。付与・送信の処理は変更なし
@@ -26,7 +27,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.22 (2026-12-31)';
+  var VER = '購入者クーポン v1.23 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -313,11 +314,11 @@
     var ymd = function (v) { return esc(String(v || '').replace(/-/g, '/').replace('T', ' ')); };
     var mem = (CFG.only || []).length > 0, by = {}, codes = []; CFG.items.forEach(function (x) { if (!x.code) return; if (!by[x.code]) { by[x.code] = []; codes.push(x.code); } by[x.code].push((+x.amt).toLocaleString() + '円×' + x.n + '枚'); });
     var grant = mem ? codes.map(function (c) { return (c === MEMBER_ROW ? '' : esc(c) + '　') + by[c].join('＋'); }).join('<br>')
-      : '<details><summary style="cursor:pointer">対象商品 ' + codes.length + '件（購入1点ごとに付与）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋') + gnSpan(c); }).join('<br>') + '</details>';
+      : '<details><summary style="cursor:pointer">' + codes.length + '件（購入1点ごとに付与）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋') + gnSpan(c); }).join('<br>') + '</details>';
     var h = !SH || doneSent(CFG.title) ? sheetBox() : sheetBox() + '<table>' +
       '<tr><td style="width:90px">付与方法</td><td>' + (mem ? '会員指定' : '購入者付与（対象商品の購入会員に付与）') + '</td></tr>' +
       '<tr><td>付与対象</td><td>' + (mem ? '会員番号 <b>' + esc(CFG.only.join('、')) + '</b>' : '注文日 ' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + ' に対象商品を購入した会員') + '</td></tr>' +
-      '<tr><td>付与内容</td><td>' + grant + '</td></tr>' +
+      '<tr><td>' + (mem ? '付与内容' : '対象商品') + '</td><td>' + grant + '</td></tr>' +
       '<tr><td>有効期間</td><td>' + ymd(CFG.s) + ' 〜 ' + ymd(CFG.f) + '</td></tr>' +
       '<tr><td>利用条件</td><td>' + (CFG.min ? (+CFG.min).toLocaleString() + '円以上のご注文' : 'なし') + '</td></tr>' +
       '<tr><td>対象外商品</td><td>' + ((CFG.x || []).length ? '<details><summary style="cursor:pointer">' + CFG.x.length + '件（このクーポンが利用できない商品）</summary>' + CFG.x.map(function (c) { return esc(c) + gnSpan(c); }).join('<br>') + '</details>' : 'なし') + '</td></tr>' +
