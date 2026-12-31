@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.20：お知らせメールを送信済みの企画は「送信対象」の一覧に出さない（未送信の企画だけを表示）。送信済みかどうかは、① 確認の結果に「お知らせメール：送信済み（日時）」と表示する。③ に色が付くのは、送信対象が選択中の企画と同じときだけ。付与・送信の処理は変更なし
  *  ・v1.19：表示のみ変更。お知らせメールの件名・本文を、入力できない見た目（灰色）にそろえた。付与方法の「（注文は参照しません）」を削除。対象外商品の文言を「このクーポンが利用できない商品」に。対象商品・対象外商品の一覧を開くと、商品コードの横に商品名を表示（BOの商品検索を読むだけ。読めなくてもコードは表示され、付与の処理には関与しない）
  *  ・v1.18：表示のみ変更。ボタンに番号を付けた（① 確認／② クーポン作成＆付与／③ 送信画面を開く）。次に押すボタンだけ色を付け、ほかは灰色にする。企画を切り替えたとき、その企画が付与済みなら「送信対象」も同じ企画に合わせる。処理は変更なし
  *  ・v1.17：表示のみ変更。設定の表に「付与方法」の行を追加（会員指定／購入者付与を付与対象から分離）。ボタン名を「作成」→「クーポン作成＆付与」に変更。処理は変更なし
@@ -23,7 +24,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.19 (2026-12-31)';
+  var VER = '購入者クーポン v1.20 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -121,7 +122,8 @@
   function step() {
     var ld = $('.ld'), go = $('.go'), mo = $('.mo'); if (!ld || !go) return;
     var moOk = !!mo && !mo.disabled, busy = ld.disabled;
-    var n = busy ? 0 : (FOCUS === 'mail' && moOk) ? 3 : !SH ? 0 : !S.res ? 1 : !go.disabled ? 2 : moOk ? 3 : 0;
+    var same = typeof M === 'object' && M && M.sel === CFG.title + ALL;
+    var n = busy ? 0 : (FOCUS === 'mail' && moOk) ? 3 : !SH ? 0 : !S.res ? 1 : !go.disabled ? 2 : (moOk && same) ? 3 : 0;
     ld.classList.toggle('on', n === 1); go.classList.toggle('on', n === 2); if (mo) mo.classList.toggle('on', n === 3);
   }
   try { new MutationObserver(function () { try { step(); } catch (e) {} }).observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] }); } catch (e) {}
@@ -396,6 +398,8 @@
     h += '</table>';
     var done = r.groups.length && r.groups.every(function (g) { return /作成済/.test(gstate(g)); });
     if (done) h += '<div class="ok" style="margin-top:6px">すべて作成済みです</div>';
+    var sg = M.all.filter(function (g) { return g.name === CFG.title + ALL; })[0], st = sg ? sentText(sg.rm) : '';
+    if (st) h += '<div class="ok" style="margin-top:2px">お知らせメール：送信済み（' + esc(st) + '）</div>';
     $('.pv').innerHTML = h; $('.go').disabled = done || !r.groups.length;
   }
   $('.ld').onclick = async function () {
@@ -448,7 +452,7 @@
   /* ---------- お知らせメール（付与とは別。送信は人が押す） ---------- */
   var MK = 'sis_buyercoupon_mail_v1', TMPL = '会員向け汎用メール(BackOffice)', EMAIL = /^[^@\s,<>]+@[^@\s,<>]+\.[^@\s,<>]+$/;
   var DEF = { sj: '【drug store’s WEBSHOP 限定福袋】お年玉クーポン付与のお知らせ', to: 'qoo.masuda@gmail.com, seki_yu@drugstores.co.jp, info@drugstores-shop.com', bd: ['いつもdrug store’s WEBをご利用いただきましてありがとうございます。', '', 'この度は、WEB限定お年玉クーポンチケット付き福袋をご注文いただき、誠にありがとうございます。', '', '福袋の特典であるお年玉クーポンを付与いたしましたので、マイページよりご確認ください。', '', '【クーポンご利用期間】', '{使える期間}', '', '【クーポンのご利用方法】', '下記ご利用ガイドの「クーポン及びクーポンコードについて」をご確認ください。', 'https://www.drugstores-shop.com/shop/pages/guide.aspx#guide_14', '', 'この度は福袋をご注文いただき、本当にありがとうございました！！', '2027年もお年玉クーポンを使って、drug store’s WEBでのお買い物をお楽しみいただければ幸いです♪', '', '今後ともdrug store’s WEBをよろしくお願いいたします。'].join('\n') };
-  var M = { list: [], sel: '', cps: [], g: null, busy: false }, MC; try { MC = JSON.parse(localStorage.getItem(MK)) || {}; } catch (e) { MC = {}; }
+  var M = { list: [], all: [], sel: '', cps: [], g: null, busy: false }, MC; try { MC = JSON.parse(localStorage.getItem(MK)) || {}; } catch (e) { MC = {}; }
   function msave() { try { localStorage.setItem(MK, JSON.stringify(MC)); } catch (e) {} }
   function cur() { var p = sheetPlan(M.sel.slice(0, M.sel.length - ALL.length)); return { sj: p ? p.sj : '', bd: p ? p.bd : '' }; } // 件名と本文は、いま貼り付けてある依頼シートからだけ。貼っていない・その企画がシートに無いときは空（古い文面や別の企画の文面を誤って送らないため）
   function jday(s) { var n = dnum(s), d = new Date(n * 864e5); return isNaN(n) ? '' : d.getUTCFullYear() + '年' + (d.getUTCMonth() + 1) + '月' + d.getUTCDate() + '日(' + '日月火水木金土'[d.getUTCDay()] + ')'; }
@@ -467,7 +471,9 @@
     if ((await gdetail(g)).rm !== want(x.rm)) throw new Error('会員グループの備考に記録できません');
   }
   async function mailLoad() {
-    var all = await groupList(ALL); M.list = all.filter(function (g) { return g.name.slice(-ALL.length) === ALL; });
+    var all = (await groupList(ALL)).filter(function (g) { return g.name.slice(-ALL.length) === ALL; });
+    var rms = await Promise.all(all.map(function (g) { return gdetail(g).then(function (x) { return x.rm; }); })); all.forEach(function (g, i) { g.rm = rms[i]; });
+    M.all = all; M.list = all.filter(function (g) { return !sentText(g.rm) || g.rm.indexOf(TRIAL) >= 0; }); // 送信済みの企画は一覧に出さない（v1.20）。テスト付与は取り消せるよう残す
     if (!M.list.some(function (g) { return g.name === M.sel; })) M.sel = (M.list[0] || {}).name || '';
     await mailPick();
   }
@@ -482,7 +488,7 @@
       .filter(function (c) { return c.length > 5 && c[1]; }).map(function (c) { return { id: c[1], name: c[2], count: +c[5] || 0 }; });
   }
   function mailForm() {
-    if (!M.list.length) { $('.ml').innerHTML = '<h4>お知らせメール</h4><div class="mu">クーポンの付与後に、ここから送信できます</div>'; return; }
+    if (!M.list.length) { $('.ml').innerHTML = '<h4>お知らせメール</h4><div class="mu">' + (M.all.length ? '未送信のお知らせメールはありません' : 'クーポンの付与後に、ここから送信できます') + '</div>'; return; }
     var x = M.g, sent = sentText(x.rm), n = M.cps.reduce(function (a, c) { return a + c.count; }, 0), c = cur();
     var st = sent ? '<span class="ok">送信済み（' + esc(sent) + '）</span>' : '<span class="wa">未送信</span>';
     var tm = termText(x.rm), fill = function (v) { return tm ? String(v || '').replace(/\{(?:使える期間|有効期間)\}/g, tm) : String(v || ''); }, ro = tm ? ' readonly' : ''; // 文面は依頼シートのもの。期間を入れた、実際に送る形で見せる
@@ -555,7 +561,7 @@
         if (bulk) { if (!bulk.b.style.outline) mark(d, bulk.b); saw = true; continue; }
         if (saw && /cust_maillist/.test(w.location.pathname) && !bs.some(function (x) { return /テスト送信|送信先を確定|メールリストで確定/.test(x.t); }) && !/エラー|失敗/.test(d.body.innerText)) {
           var t = new Date(Date.now() + 9 * 36e5), s = t.getUTCFullYear() + '/' + pad(t.getUTCMonth() + 1) + '/' + pad(t.getUTCDate()) + ' ' + pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes());
-          await remark(g, function (r) { return r.replace(/｜お知らせメール送信：[^｜]*/, '') + SENT + s; }); M.sel = g.name; await mailPick(); mmsg('送信を記録しました', 'ok'); return;
+          await remark(g, function (r) { return r.replace(/｜お知らせメール送信：[^｜]*/, '') + SENT + s; }); await mailLoad(); if (S.res) preview(); $('.msg').innerHTML = '<div class="ok">「' + esc(g.name.slice(0, -ALL.length)) + '」のお知らせメールを送信しました（' + esc(s) + '）</div>'; return;
         } } catch (e) { log('送信の見張り ' + e.message); } }
     if ($('.mo')) { $('.mo').disabled = false; if ($('.un')) $('.un').disabled = false; mmsg('送信画面が閉じられました。未送信の場合は、もう一度開けます。送信済みの場合は「一括メール発行履歴」でご確認ください', 'wa'); }
   }
