@@ -10,6 +10,7 @@
  *  ・お知らせメールは付与と別のボタン。付与しただけでは送られない。「（名前）_全員」グループを宛先に、件名と本文を入れた送信画面まで開く（送信は人が押す）
  *  ・試しに配るときは「試しに配る会員番号」を入れる。注文は見ず、その会員だけに1つ買った分を配る（端末に保存しない＝次に開くと空に戻る）
  *  ・送信したかどうかは「（名前）_全員」グループの備考に残す（誰のPCで開いても同じ表示になる）
+ *  ・v1.21：付与とお知らせメールの送信が済んだ企画は「企画」の一覧にも出さない（残っている企画だけを表示）。完了した企画は、一覧の下に「完了：企画名（送信日時）」と表示する。付与済みでメールが未送信の企画は残す（③ を押すため）。付与・送信の処理は変更なし
  *  ・v1.20：お知らせメールを送信済みの企画は「送信対象」の一覧に出さない（未送信の企画だけを表示）。送信済みかどうかは、① 確認の結果に「お知らせメール：送信済み（日時）」と表示する。③ に色が付くのは、送信対象が選択中の企画と同じときだけ。付与・送信の処理は変更なし
  *  ・v1.19：表示のみ変更。お知らせメールの件名・本文を、入力できない見た目（灰色）にそろえた。付与方法の「（注文は参照しません）」を削除。対象外商品の文言を「このクーポンが利用できない商品」に。対象商品・対象外商品の一覧を開くと、商品コードの横に商品名を表示（BOの商品検索を読むだけ。読めなくてもコードは表示され、付与の処理には関与しない）
  *  ・v1.18：表示のみ変更。ボタンに番号を付けた（① 確認／② クーポン作成＆付与／③ 送信画面を開く）。次に押すボタンだけ色を付け、ほかは灰色にする。企画を切り替えたとき、その企画が付与済みなら「送信対象」も同じ企画に合わせる。処理は変更なし
@@ -24,7 +25,7 @@
  */
 (function () {
   'use strict';
-  var VER = '購入者クーポン v1.20 (2026-12-31)';
+  var VER = '購入者クーポン v1.21 (2026-12-31)';
   var ALL = '_全員', TERM = '｜有効期間：', SENT = '｜お知らせメール送信：';
   var BO = location.pathname.split('/').slice(0, 2).join('/');
   var STG = /mercart-stg/.test(location.hostname);
@@ -95,12 +96,16 @@
     return { plans: plans, errors: errors };
   }
   function sheetPlan(t) { return SH ? SH.plans.filter(function (p) { return p.title === t; })[0] : null; }
+  /* 付与とお知らせメールの送信が済んだ企画（会員グループ「企画名_全員」の備考に送信の記録がある）。v1.21：企画の一覧から外す。表示だけに使う */
+  function doneSent(t) { if (typeof M !== 'object' || !M || !M.all) return ''; var g = M.all.filter(function (x) { return x.name === t + ALL; })[0]; return g && String(g.rm || '').indexOf(TRIAL) < 0 ? sentText(g.rm) : ''; }
+  function firstPlan(ps) { var op = ps.filter(function (p) { return !doneSent(p.title); }); return op.filter(function (p) { return !p.err.length; })[0] || op[0] || ps.filter(function (p) { return !p.err.length; })[0] || ps[0]; }
   function sheetBox() {
     var css = 'border:1px solid #ddd;border-radius:6px;padding:8px 10px;margin-bottom:8px;background:#fafafa';
     if (!SH) return '<div class="sh" style="' + css + '"><textarea class="st" rows="2" placeholder="依頼シートを全選択（Cmd+A）してコピーし、ここに貼り付けてください"></textarea><div class="se ng"></div></div>';
     var p = sheetPlan(CFG.title);
-    return '<div class="sh" style="' + css + '">企画 <select class="sp" style="width:auto;min-width:180px">' + SH.plans.map(function (x) { return '<option value="' + esc(x.title) + '"' + (x.title === CFG.title ? ' selected' : '') + '>' + esc(x.title) + (x.err.length ? '（入力不備あり）' : '') + '</option>'; }).join('') + '</select>　<a href="#" class="sr">貼り付けをやり直す</a> <span class="mu">' + esc(SH.at) + '</span>' +
-      (p && p.err.length ? '<div class="wa" style="margin-top:4px">依頼シートを修正し、貼り付けをやり直してください<br>' + p.err.map(esc).join('<br>') + '</div>' : '') + '</div>';
+    return '<div class="sh" style="' + css + '">企画 <select class="sp" style="width:auto;min-width:180px">' + SH.plans.filter(function (x) { return !doneSent(x.title); }).map(function (x) { return '<option value="' + esc(x.title) + '"' + (x.title === CFG.title ? ' selected' : '') + '>' + esc(x.title) + (x.err.length ? '（入力不備あり）' : '') + '</option>'; }).join('') + '</select>　<a href="#" class="sr">貼り付けをやり直す</a> <span class="mu">' + esc(SH.at) + '</span>' +
+      (p && p.err.length && !doneSent(p.title) ? '<div class="wa" style="margin-top:4px">依頼シートを修正し、貼り付けをやり直してください<br>' + p.err.map(esc).join('<br>') + '</div>' : '') +
+      (function () { var dn = SH.plans.filter(function (x) { return doneSent(x.title); }); return dn.length ? '<div class="mu" style="margin-top:4px">' + (dn.length === SH.plans.length ? '<span class="ok">すべての企画が完了しています</span><br>' : '') + '完了（付与・メール送信済み）：' + dn.map(function (x) { return esc(x.title) + '（' + esc(doneSent(x.title).replace(/^\d{4}\//, '')) + '）'; }).join('、') + '</div>' : ''; })() + '</div>';
   }
 
   var old = document.getElementById('sisbc'); if (old) old.remove();
@@ -123,7 +128,7 @@
     var ld = $('.ld'), go = $('.go'), mo = $('.mo'); if (!ld || !go) return;
     var moOk = !!mo && !mo.disabled, busy = ld.disabled;
     var same = typeof M === 'object' && M && M.sel === CFG.title + ALL;
-    var n = busy ? 0 : (FOCUS === 'mail' && moOk) ? 3 : !SH ? 0 : !S.res ? 1 : !go.disabled ? 2 : (moOk && same) ? 3 : 0;
+    var n = busy ? 0 : (FOCUS === 'mail' && moOk) ? 3 : !SH || doneSent(CFG.title) ? 0 : !S.res ? 1 : !go.disabled ? 2 : (moOk && same) ? 3 : 0;
     ld.classList.toggle('on', n === 1); go.classList.toggle('on', n === 2); if (mo) mo.classList.toggle('on', n === 3);
   }
   try { new MutationObserver(function () { try { step(); } catch (e) {} }).observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] }); } catch (e) {}
@@ -308,7 +313,7 @@
     var mem = (CFG.only || []).length > 0, by = {}, codes = []; CFG.items.forEach(function (x) { if (!x.code) return; if (!by[x.code]) { by[x.code] = []; codes.push(x.code); } by[x.code].push((+x.amt).toLocaleString() + '円×' + x.n + '枚'); });
     var grant = mem ? codes.map(function (c) { return (c === MEMBER_ROW ? '' : esc(c) + '　') + by[c].join('＋'); }).join('<br>')
       : '<details><summary style="cursor:pointer">対象商品 ' + codes.length + '件（購入1点ごとに付与）</summary>' + codes.map(function (c) { return esc(c) + '　' + by[c].join('＋') + gnSpan(c); }).join('<br>') + '</details>';
-    var h = !SH ? sheetBox() : sheetBox() + '<table>' +
+    var h = !SH || doneSent(CFG.title) ? sheetBox() : sheetBox() + '<table>' +
       '<tr><td style="width:90px">付与方法</td><td>' + (mem ? '会員指定' : '購入者付与（対象商品の購入会員に付与）') + '</td></tr>' +
       '<tr><td>付与対象</td><td>' + (mem ? '会員番号 <b>' + esc(CFG.only.join('、')) + '</b>' : '注文日 ' + ymd(CFG.od1) + ' 〜 ' + ymd(CFG.od2) + ' に対象商品を購入した会員') + '</td></tr>' +
       '<tr><td>付与内容</td><td>' + grant + '</td></tr>' +
@@ -325,11 +330,12 @@
     var st = $('.st'), sp = $('.sp'), sr = $('.sr');
     if (st) { var take = function (v) { if (!v.trim()) return; var r = sheetParse(v); if (r.errors.length) { $('.se').innerHTML = r.errors.slice(0, 10).map(esc).join('<br>'); return; }
         var d = new Date(); SH = { plans: r.plans, at: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + p2(d.getMinutes()) }; try { localStorage.setItem(SK, JSON.stringify(SH)); } catch (e) {}
-        pick(r.plans.filter(function (p) { return !p.err.length; })[0] || r.plans[0]); mailLoad().catch(function () {}); };
+        pick(firstPlan(r.plans)); mailLoad().catch(function () {}); };
       st.addEventListener('paste', function (e) { var v = e.clipboardData && e.clipboardData.getData('text/plain'); if (v) { e.preventDefault(); take(v); } }); st.addEventListener('input', function () { take(st.value); }); }
     if (sp) sp.onchange = function () { var p = sheetPlan(sp.value); if (p) pick(p); };
     if (sr) sr.onclick = function (e) { e.preventDefault(); SH = null; try { localStorage.removeItem(SK); } catch (x) {} reset(); form(); if (M.g) mailForm(); }; // 貼り付けを消したら、メールの文面も空に戻す
-    if (SH && !sheetPlan(CFG.title)) return pick(SH.plans.filter(function (p) { return !p.err.length; })[0] || SH.plans[0]);
+    if (SH && !sheetPlan(CFG.title)) return pick(firstPlan(SH.plans));
+    if (SH && doneSent(CFG.title)) { var nx = firstPlan(SH.plans); if (!doneSent(nx.title)) return pick(nx); } // 選択中の企画が完了したら、残っている企画に切り替える（v1.21）
     [].slice.call(box.querySelectorAll('.cf')).forEach(function (e) { e.onchange = function () { CFG[e.dataset.k] = e.value.trim(); save(); reset(); }; });
     [].slice.call(box.querySelectorAll('.it')).forEach(function (e) { e.onchange = function () { CFG.items[+e.dataset.i][e.dataset.k] = e.value.trim(); save(); reset(); }; });
     [].slice.call(box.querySelectorAll('.fm .del')).forEach(function (e) { e.onclick = function () { CFG.items.splice(+e.dataset.i, 1); if (!CFG.items.length) CFG.items.push({ code: '', amt: '', n: '' }); save(); reset(); form(); }; });
@@ -474,6 +480,7 @@
     var all = (await groupList(ALL)).filter(function (g) { return g.name.slice(-ALL.length) === ALL; });
     var rms = await Promise.all(all.map(function (g) { return gdetail(g).then(function (x) { return x.rm; }); })); all.forEach(function (g, i) { g.rm = rms[i]; });
     M.all = all; M.list = all.filter(function (g) { return !sentText(g.rm) || g.rm.indexOf(TRIAL) >= 0; }); // 送信済みの企画は一覧に出さない（v1.20）。テスト付与は取り消せるよう残す
+    if (SH && $('.ld') && !$('.ld').disabled) form(); // 完了した企画を「企画」の一覧から外す（v1.21）。確認・作成の途中は触らない
     if (!M.list.some(function (g) { return g.name === M.sel; })) M.sel = (M.list[0] || {}).name || '';
     await mailPick();
   }
