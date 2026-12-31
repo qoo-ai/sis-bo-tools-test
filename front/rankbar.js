@@ -226,26 +226,44 @@
     return e;
   }
   function clear() { [].slice.call(D.querySelectorAll('.sis-rkb')).forEach(function (e) { e.remove(); }); var o = D.querySelector('div.block-mypage--myrank'); if (o && o.getAttribute('data-sis-hide')) { o.style.removeProperty('display'); o.removeAttribute('data-sis-hide'); } }
-  function place(v, s) { // 置き場所。どこにも置けなければ何もしない（元の「現在のランク」はそのまま）
-    clear(); var done = [], old = D.querySelector('div.block-mypage--myrank'), goods = /^\/shop\/g\//.test(P);
-    if (/^\/shop\/(order|cart|customer)\//.test(P)) return done;
+  var SPTOP = { feature: 'おすすめ特集の下（商品一覧の上）', slider: 'メイン画像の下', event1: '商品一覧1つ目の下', news: 'お知らせの上（ページの下のほう）' }; // スマホのトップページでの置き場所
+  function place(v, s, o) { // 置き場所。どこにも置けなければ何もしない（元の「現在のランク」はそのまま）
+    clear(); o = o || {};
+    var done = [], old = D.querySelector('div.block-mypage--myrank'), goods = /^\/shop\/g\//.test(P), cart = /^\/shop\/cart\/cart\.aspx/i.test(P), est = /^\/shop\/order\/estimate\.aspx/i.test(P), top = /^\/(shop\/?)?(default\.aspx)?$/i.test(P);
+    if (/^\/shop\/(order|cart|customer)\//.test(P) && !cart && !est) return done; // 注文の流れでは、買い物かご（STEP1）と注文の確認（STEP3）にだけ出す
+    var MID = 'width:calc(100% - 24px);max-width:340px;margin:16px auto'; // スマホ：本文の中に、左右中央で置く（画面の上に固定されたヘッダーのすぐ下には置かない）
+    function put(t, how, css, name) { // t の後ろ（after）・前（before）・中の最後（in）に置く
+      if (!t) return; var b = build(v, s, Math.min(t.getBoundingClientRect().width || innerWidth, innerWidth) >= 340); b.style.cssText = css;
+      if (how === 'in') t.appendChild(b); else t.parentNode.insertBefore(b, how === 'before' ? t : t.nextSibling); done.push(name);
+    }
     if (old && old.offsetParent) { var a = build(v, s, false, { left: true }); a.style.cssText = 'width:100%;max-width:250px;margin:0 0 6px'; old.parentNode.insertBefore(a, old); old.style.setProperty('display', 'none', 'important'); old.setAttribute('data-sis-hide', '1'); done.push('左上'); }
-    if (goods) { var btn = D.querySelector('.block-add-cart'); if (btn) { var bw = btn.getBoundingClientRect().width, b = build(v, s, bw >= 340); b.style.cssText = 'width:100%;max-width:340px;margin:0 0 14px;order:' + getComputedStyle(btn).order; /* 商品ページの右側はCSSの order で並んでいるので、カートボタンと同じ順番にそろえる */ btn.parentNode.insertBefore(b, btn); done.push('カートボタンの上'); } }
-    else if (SP) { var h = D.querySelector('#header, header, .pane-header'); if (h) { var c = build(v, s, innerWidth >= 360); c.style.cssText = 'margin:10px 12px;max-width:340px'; h.parentNode.insertBefore(c, h.nextSibling); done.push('上'); } }
+    if (goods) { var q = D.querySelector('.block-contact-about-goods') || D.querySelector('.block-add-cart'); if (q) put(q, 'after', 'width:100%;max-width:340px;margin:16px ' + (SP ? 'auto' : '0') + ' 14px;order:' + getComputedStyle(q).order /* 商品ページの右側はCSSの order で並んでいるので、問い合わせリンクと同じ順番にそろえる */, '問い合わせリンクの下'); }
+    else if (cart) { // 買い物かご（STEP1）：PCは右の「ご注文手続きへ」の枠の下、スマホは商品の一覧の下。かごが空のときは出さない
+      if (D.querySelector('.block-cart--goods-list')) { var cp = D.querySelector('.block-cart--side-contents .block-cart--procedure'); if (cp) put(cp, 'after', 'width:100%;max-width:340px;margin:16px auto 0', 'かご 右の枠の下'); else put(D.querySelector('.block-cart--body'), 'after', MID, 'かご 商品の下'); }
+    }
+    else if (est) { // 注文の確認（STEP3）：PCは右の金額の枠の下、スマホはページのいちばん下（「注文を確定する」より上には置かない）
+      var es = D.querySelector('.block-order-estimate--side-contents'); if (es && es.offsetParent) put(es, 'in', 'width:100%;max-width:340px;margin:16px auto 0', '注文の確認 右の枠の下'); else if (SP) put(D.querySelector('.block-order-estimate'), 'after', MID, '注文の確認 いちばん下');
+    }
+    else if (SP) {
+      var mn = D.querySelector('main.pane-main') || D.querySelector('.pane-main');
+      if (top) { var k = SPTOP[o.spTop] ? o.spTop : 'feature', t = k === 'slider' ? D.querySelector('#block_of_top_body') : k === 'event1' ? D.querySelector('#block_of_event .block-top-event--goods') : k === 'news' ? D.querySelector('#block_of_topic') : D.querySelector('#block_of_free2') || D.querySelector('#block_of_top_body'); if (t) put(t, k === 'news' ? 'before' : 'after', MID, SPTOP[k]); else put(mn, 'in', MID, 'いちばん下'); }
+      else put(mn, 'in', MID, 'いちばん下'); // 一覧などほかのページ：本文のいちばん下
+    }
     return done;
   }
   /* ---------- 関係者だけの確認（案と会員の状態を切り替える小さなパネル） ---------- */
   var DEMO = { me: '自分', warn: 'キープまで1万円以内', far: 'キープまで1万円超（VIPig）', kept: 'キープ達成 → 1つ上を案内', up: '1つ上に届いた → さらに上を案内', top: 'VIPigに届いた（おひめさま）', low: 'こぶた', vip: 'VIPigキープ達成' };
   var DV = { warn: [2, 32400], far: [0, 20000], kept: [2, 41000], up: [2, 73000], top: [1, 125000], low: [4, 6000], vip: [0, 131000] };
   function trial() {
-    var o = { v: 'f', s: 'warn' }; try { o = JSON.parse(localStorage.getItem('sis_rkb_trial4')) || o; } catch (e) {}
+    var o = { v: 'f', s: 'warn' }; try { o = JSON.parse(localStorage.getItem('sis_rkb_trial4')) || o; } catch (e) {} if (!SPTOP[o.p]) o.p = 'feature';
+    var spTop = SP && /^\/(shop\/?)?(default\.aspx)?$/i.test(P);
     return read().then(function (me) {
       var box = D.createElement('div'); box.setAttribute('aria-label', 'ランクバーの確認'); box.style.cssText = 'position:fixed;left:8px;bottom:44px;z-index:2147482000;background:#fff;border:1px solid #888;border-radius:8px;padding:8px 10px;font:12px/1.6 sans-serif;color:#222;box-shadow:0 2px 10px rgba(0,0,0,.2);max-width:calc(100vw - 16px)';
-      box.innerHTML = '<b>ランクバーの確認</b>（関係者だけ）<br>案 <select data-k="v" style="font-size:16px"><option value="f">決定版（来月のランクつき）</option><option value="t">カウントダウン（増田案）</option><option value="n">つぎの目標を1つ</option><option value="1">01 そのまま大きく</option><option value="3">03 急ぐほうを大きく</option><option value="9">09 特典の差つき</option></select><br>状態 <select data-k="s" style="font-size:16px">' + Object.keys(DEMO).map(function (k) { return '<option value="' + k + '">' + DEMO[k] + '</option>'; }).join('') + '</select><div data-m></div>';
+      box.innerHTML = '<b>ランクバーの確認</b>（関係者だけ）<br>案 <select data-k="v" style="font-size:16px"><option value="f">決定版（来月のランクつき）</option><option value="t">カウントダウン（増田案）</option><option value="n">つぎの目標を1つ</option><option value="1">01 そのまま大きく</option><option value="3">03 急ぐほうを大きく</option><option value="9">09 特典の差つき</option></select><br>状態 <select data-k="s" style="font-size:16px">' + Object.keys(DEMO).map(function (k) { return '<option value="' + k + '">' + DEMO[k] + '</option>'; }).join('') + '</select>' + (spTop ? '<br>場所 <select data-k="p" style="font-size:16px;max-width:100%">' + Object.keys(SPTOP).map(function (k) { return '<option value="' + k + '">' + SPTOP[k] + '</option>'; }).join('') + '</select>' : '') + '<div data-m></div>';
       function draw() {
         var x = o.s === 'me' ? me : { me: DV[o.s][0], amt: DV[o.s][1] }, m = box.querySelector('[data-m]');
         if (!x) { clear(); m.textContent = '会員でログインすると、自分の状態が出ます'; return; }
-        var w = place(o.v, decide(x.me, x.amt)); m.textContent = '3か月の累計 ' + yen(x.amt) + (w.length ? '' : '（このページには出しません）');
+        var w = place(o.v, decide(x.me, x.amt), { spTop: o.p }); m.textContent = '3か月の累計 ' + yen(x.amt) + (w.length ? '' : '（このページには出しません）');
       }
       [].slice.call(box.querySelectorAll('select')).forEach(function (e) { var k = e.getAttribute('data-k'); e.value = String(o[k]); e.onchange = function () { o[k] = e.value; try { localStorage.setItem('sis_rkb_trial4', JSON.stringify(o)); } catch (x) {} draw(); }; });
       /* 細かく調整（吹き出し型だけ）。変えた値はこの端末にだけ残る。お客様の画面は変わらない */
@@ -275,5 +293,5 @@
       D.body.appendChild(box); draw(); return true;
     });
   }
-  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, version: '0.14 (2026-12-30)' };
+  W.SISRankBar = { tune: function (o) { Object.keys(o || {}).forEach(function (k) { if (k in T0) T[k] = o[k]; }); return T; }, trial: trial, read: read, decide: decide, stateOf: stateOf, place: place, clear: clear, html: html, ranks: R, spTop: SPTOP, version: '0.15 (2026-12-31)' };
 })();

@@ -1222,7 +1222,7 @@
     var cfg = C.rankBar || {}; if (!cfg.on) return;
     var staffOnly = cfg.audience !== 'ab';
     if (staffOnly && !STAFFM) return; // 確認用の見本は、テスト用の会員でログインした端末にだけ出す。?sis_me=A を開いただけの端末には出さない（リンク1つで、ほかの人の画面に見本のランクを出せないように。2026-12-01 のメルカート指摘と同じ種類の穴を作らない）
-    if (PAGE === 'order' || PAGE === 'cart') return;
+    if (PAGE === 'order' && !/^\/shop\/order\/estimate\.aspx/i.test(P)) return; // 注文の流れでは、買い物かご（STEP1）と注文の確認（STEP3）にだけ出す。注文方法・完了・ログイン・会員登録には出さない
     var login = [].slice.call(D.scripts).some(function (x) { return !x.src && /user_id\s*:\s*['"][^'"]+['"]/.test(x.textContent); }); // いまログイン中か（rankbar.js と同じ見分け方）
     if (!staffOnly && !login) return; // 未ログインの人には読み込まない
     var s = D.createElement('script'); s.src = CDN + 'rankbar.js'; s.charset = 'utf-8'; s.async = true;
@@ -1234,7 +1234,7 @@
         var d = B.decide(st.me, st.amt), state = B.stateOf(d);
         if (st.h && !cfg.history && d.next) { SIS.active.rankBar = '対象外（購入履歴からの金額は確認中）'; return; } // 購入履歴の合計は少なく出るおそれがあるので、「あと◯円」を出す場面では使わない。いちばん上まで届いた表示（少なく出ても届いている）だけ出す。rankBar.history を true にすると全部出す
         if (gate('rankBar')) { SIS.active.rankBar = '出さない側'; return; }
-        var where = B.place(cfg.design || 'f', d); if (!where.length) { SIS.active.rankBar = 'このページには置き場所なし'; return; }
+        var where = B.place(cfg.design || 'f', d, { spTop: cfg.spTop }); if (!where.length) { SIS.active.rankBar = 'このページには置き場所なし'; return; }
         SIS.active.rankBar = where.join('・') + '（' + state + '）';
         track('rankBar', 'impression', { sis_label: state });
         [].slice.call(D.querySelectorAll('.sis-rkb')).forEach(function (e) {
